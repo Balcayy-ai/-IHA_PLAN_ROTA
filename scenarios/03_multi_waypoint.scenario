@@ -1,0 +1,22 @@
+# Scenario 03: Multi-Waypoint ISR Reconnaissance Sortie
+# UAV launches from base, visits two reconnaissance target zones (W1, W2),
+# and returns to extraction point while avoiding NFZs and layered air defenses.
+
+name Multi-Waypoint ISR Reconnaissance Sortie
+description Three-leg ISR sortie visiting two target sectors around layered air defenses
+size 46 28
+clearance 1
+risk_weight 4.0
+start 3 24
+waypoint 12 5
+waypoint 37 7
+goal 42 24
+
+nfz_rect 18 9 21 20
+nfz_circle 31 18 3.2
+nfz_rect 6 12 10 15
+
+threat SAM-WEST 13 17 7.0 4.5 gaussian
+threat RADAR-HIGH 25 6 7.5 5.0 inverse_square
+threat SAM-EAST 36 16 7.5 5.0 gaussian
+threat JAMMER-S 26 24 6.0 3.0 linear

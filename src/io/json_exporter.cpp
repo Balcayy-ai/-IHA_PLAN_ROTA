@@ -1,0 +1,110 @@
+#include "uav_planner/io/json_exporter.hpp"
+
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <sstream>
+#include <vector>
+
+namespace uav_planner {
+
+namespace {
+
+std::string json_escape(std::string_view text) {
+  std::string out;
+  out.reserve(text.size() + 4);
+  for (const char ch : text) {
+    switch (ch) {
+      case '"':
+        out += "\\\"";
+        break;
+      case '\\':
+        out += "\\\\";
+        break;
+      case '\n':
+        out += "\\n";
+        break;
+      case '\r':
+        out += "\\r";
+        break;
+      case '\t':
+        out += "\\t";
+        break;
+      default:
+        out.push_back(ch);
+        break;
+    }
+  }
+  return out;
+}
+
+void write_pos_array(std::ostringstream& out, const std::vector<GridPos>& pts) {
+  out << '[';
+  for (std::size_t i = 0; i < pts.size(); ++i) {
+    if (i > 0) {
+      out << ", ";
+    }
+    out << "{\"x\": " << pts[i].x << ", \"y\": " << pts[i].y << '}';
+  }
+  out << ']';
+}
+
+}  // namespace
+
+std::string JsonExporter::to_json(std::string_view scenario_name,
+                                  const MissionResult& mission,
+                                  double risk_weight,
+                                  MovementModel movement) {
+  std::ostringstream out;
+  out << std::fixed << std::setprecision(4);
+  out << "{\n";
+  out << "  \"scenario\": \"" << json_escape(scenario_name) << "\",\n";
+  out << "  \"algorithm\": \"" << json_escape(mission.algorithm_name) << "\",\n";
+  out << "  \"status\": \"" << to_string(mission.status) << "\",\n";
+  out << "  \"movement\": \"" << to_string(movement) << "\",\n";
+  out << "  \"risk_weight\": " << risk_weight << ",\n";
+  out << "  \"summary\": {\n";
+  out << "    \"total_cost\": " << mission.total_cost << ",\n";
+  out << "    \"geometric_distance\": " << mission.geometric_distance << ",\n";
+  out << "    \"smoothed_distance\": " << mission.smoothed_distance << ",\n";
+  out << "    \"cumulative_risk\": " << mission.cumulative_risk << ",\n";
+  out << "    \"max_cell_risk\": " << mission.max_cell_risk << "\n";
+  out << "  },\n";
+  out << "  \"metrics\": {\n";
+  out << "    \"nodes_expanded\": " << mission.total_metrics.nodes_expanded << ",\n";
+  out << "    \"nodes_generated\": " << mission.total_metrics.nodes_generated << ",\n";
+  out << "    \"stale_pops\": " << mission.total_metrics.stale_pops << ",\n";
+  out << "    \"peak_open_set_size\": " << mission.total_metrics.peak_open_set_size << ",\n";
+  out << "    \"runtime_us\": " << mission.total_metrics.runtime_us << "\n";
+  out << "  },\n";
+  out << "  \"waypoints\": ";
+  write_pos_array(out, mission.requested_waypoints);
+  out << ",\n";
+  out << "  \"path\": ";
+  write_pos_array(out, mission.stitched_path);
+  out << ",\n";
+  out << "  \"smoothed_path\": ";
+  write_pos_array(out, mission.smoothed_path);
+  out << "\n}\n";
+  return out.str();
+}
+
+bool JsonExporter::write_to_file(const std::string& path,
+                                 std::string_view scenario_name,
+                                 const MissionResult& mission,
+                                 double risk_weight,
+                                 MovementModel movement) {
+  const std::filesystem::path fs_path(path);
+  if (fs_path.has_parent_path()) {
+    std::error_code ec;
+    std::filesystem::create_directories(fs_path.parent_path(), ec);
+  }
+  std::ofstream file(path);
+  if (!file.is_open()) {
+    return false;
+  }
+  file << to_json(scenario_name, mission, risk_weight, movement);
+  return file.good();
+}
+
+}  // namespace uav_planner
