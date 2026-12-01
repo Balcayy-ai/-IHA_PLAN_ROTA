@@ -136,5 +136,5 @@ if(UAV_PLANNER_BUILD_TESTS)
       uav_planner_compiler_options
       GTest::gtest_main
   )
-  gtest_discover_tests(uav_planner_tests)
+  gtest_discover_tests(uav_planner_tests DISCOVERY_TIMEOUT 30)
 endif()
