@@ -20,6 +20,7 @@
 #include "uav_planner/io/scenario_loader.hpp"
 #include "uav_planner/io/svg_exporter.hpp"
 #include "uav_planner/io/terminal_visualizer.hpp"
+#include "uav_planner/sim/mission_simulator.hpp"
 #include "uav_planner/version.hpp"
 
 namespace {
@@ -39,10 +40,12 @@ struct CliOptions {
   bool use_color{true};
   bool compare{false};
   bool benchmark{false};
+  bool simulate{false};
   std::vector<double> risk_sweep;
   std::string export_svg;
   std::string export_compare_svg;
   std::string export_pareto_svg;
+  std::string export_sim_svg;
   std::string export_json;
   bool show_help{false};
   bool show_version{false};
@@ -66,9 +69,11 @@ void print_help(std::ostream& os) {
      << "  --compare                    Run Dijkstra vs A* vs Weighted A* comparison table\n"
      << "  --risk-sweep <w1,w2,...>     Run Pareto distance-vs-risk sweep over risk weights\n"
      << "  --benchmark                  Run multi-scale Big-O benchmark (25x25 to 500x500)\n"
+     << "  --simulate                   Run closed-loop flight sim with mid-flight pop-up threats\n"
      << "  --export-svg <file>          Export tactical GCS vector SVG map\n"
      << "  --export-compare-svg <file>  Export side-by-side Dijkstra vs A* comparison SVG\n"
      << "  --export-pareto-svg <file>   Export 3-profile (Fast/Balanced/Stealth) overlay SVG\n"
+     << "  --export-sim-svg <file>      Export closed-loop dynamic pop-up replanning SVG\n"
      << "  --export-json <file>         Export mission plan & telemetry as JSON\n"
      << "  --version                    Show engine version\n"
      << "  -h, --help                   Show this help message\n";
@@ -133,6 +138,8 @@ CliOptions parse_args(int argc, char* argv[]) {
       opts.compare = true;
     } else if (arg == "--benchmark") {
       opts.benchmark = true;
+    } else if (arg == "--simulate") {
+      opts.simulate = true;
     } else if (arg == "--risk-sweep") {
       opts.risk_sweep = parse_double_list(require_value(i, arg));
     } else if (arg == "--export-svg") {
@@ -141,6 +148,9 @@ CliOptions parse_args(int argc, char* argv[]) {
       opts.export_compare_svg = require_value(i, arg);
     } else if (arg == "--export-pareto-svg") {
       opts.export_pareto_svg = require_value(i, arg);
+    } else if (arg == "--export-sim-svg") {
+      opts.export_sim_svg = require_value(i, arg);
+      opts.simulate = true;
     } else if (arg == "--export-json") {
       opts.export_json = require_value(i, arg);
     } else {
@@ -290,6 +300,7 @@ int main(int argc, char* argv[]) {
     cfg.risk_weight = effective_risk;
     cfg.heuristic_weight = opts.heuristic_weight;
     cfg.record_explored = opts.show_explored || !opts.export_svg.empty();
+    cfg.flight_profile = scenario.flight_profile;
 
     std::unique_ptr<IPathPlanner> planner;
     if (opts.algorithm == "dijkstra") {
@@ -305,6 +316,62 @@ int main(int argc, char* argv[]) {
               << scenario.map.height() << ")\n";
     if (!scenario.description.empty()) {
       std::cout << "Notes   : " << scenario.description << '\n';
+    }
+
+    if (opts.simulate) {
+      const SimulationResult sim = DynamicMissionSimulator::simulate(
+          scenario.map, scenario.waypoints, scenario.popup_threats, *planner, cfg);
+
+      std::cout << "=== Closed-Loop Flight Simulation Summary ===\n";
+      std::cout << std::fixed << std::setprecision(2);
+      std::cout << "  Algorithm        : " << sim.algorithm_name << '\n';
+      std::cout << "  Status           : " << to_string(sim.status) << '\n';
+      std::cout << "  Replan Events    : " << sim.replan_events.size() << '\n';
+      for (const auto& evt : sim.replan_events) {
+        std::cout << "    - Pop-Up " << evt.threat_id << " @ " << evt.uav_position << " (step "
+                  << evt.step_index << ") -> replan " << evt.replan_runtime_us << " us ("
+                  << evt.replan_nodes_expanded << " nodes)\n";
+      }
+      if (sim.succeeded()) {
+        std::cout << "  Executed Dist    : " << sim.telemetry.smoothed_distance_km << " km | ETE "
+                  << sim.telemetry.format_ete() << " | Fuel rem " << std::setprecision(1)
+                  << sim.telemetry.fuel_remaining_pct << "%\n";
+        std::cout << "  Survivability    : " << sim.baseline_survive_without_replan_pct
+                  << "% (blind) -> " << sim.telemetry.survival_probability_pct
+                  << "% (replanned)\n";
+        std::cout << "  Total Compute    : " << sim.total_compute_us << " us ("
+                  << sim.total_nodes_expanded << " nodes)\n";
+      }
+
+      if (!opts.export_sim_svg.empty()) {
+        const int cell_px = (sim.final_map.width() > 90) ? 8 : 18;
+        if (!SvgExporter::write_simulation_to_file(opts.export_sim_svg, sim, scenario.name,
+                                                   cell_px, scenario.flight_profile)) {
+          throw std::runtime_error("Failed to write simulation SVG to: " + opts.export_sim_svg);
+        }
+        std::cout << "Exported Simulation SVG -> " << opts.export_sim_svg << '\n';
+      }
+
+      if (!opts.export_json.empty()) {
+        MissionResult as_mission;
+        as_mission.status = sim.status;
+        as_mission.algorithm_name = sim.algorithm_name;
+        as_mission.requested_waypoints = sim.requested_waypoints;
+        as_mission.stitched_path = sim.flown_path;
+        as_mission.smoothed_path = sim.smoothed_flown_path;
+        as_mission.geometric_distance = sim.total_grid_distance;
+        as_mission.smoothed_distance = PathSmoother::polyline_length(sim.smoothed_flown_path);
+        as_mission.cumulative_risk = sim.cumulative_risk;
+        as_mission.max_cell_risk = sim.max_cell_risk;
+        as_mission.total_metrics.nodes_expanded = sim.total_nodes_expanded;
+        as_mission.total_metrics.runtime_us = sim.total_compute_us;
+        if (!JsonExporter::write_to_file(opts.export_json, scenario.name, as_mission,
+                                         effective_risk, opts.movement, &sim.telemetry)) {
+          throw std::runtime_error("Failed to write JSON report to: " + opts.export_json);
+        }
+        std::cout << "Exported JSON report -> " << opts.export_json << '\n';
+      }
+      return sim.succeeded() ? 0 : 2;
     }
 
     const MissionResult mission = MissionPlanner::plan_mission(

@@ -313,6 +313,30 @@ void render_km_rulers_and_compass(std::ostringstream& svg,
          "font-family=\"monospace\" font-size=\"8\" font-weight=\"bold\">N</text>\n"
       << "  </g>\n";
 
+  // Ambient Wind Vector Pill (when wind is non-zero)
+  if (!profile.wind.is_calm()) {
+    const double w_deg = std::atan2(profile.wind.vy_mps, profile.wind.vx_mps) * (180.0 / kPi);
+    const int wx = origin_x + map_w - 118;
+    const int wy = origin_y + 10;
+    svg << "  <g>\n"
+        << "    <rect x=\"" << wx << "\" y=\"" << wy
+        << "\" width=\"72\" height=\"26\" rx=\"4\" fill=\"#020617\" fill-opacity=\"0.78\" "
+           "stroke=\"#38bdf8\" stroke-opacity=\"0.45\" stroke-width=\"0.9\"/>\n"
+        << "    <text x=\"" << (wx + 6) << "\" y=\"" << (wy + 10)
+        << "\" fill=\"#64748b\" font-family=\"monospace\" font-size=\"7.5\" "
+           "font-weight=\"bold\">WIND</text>\n"
+        << "    <text x=\"" << (wx + 6) << "\" y=\"" << (wy + 21)
+        << "\" fill=\"#7dd3fc\" font-family=\"monospace\" font-size=\"9.5\" font-weight=\"bold\">"
+        << std::fixed << std::setprecision(0) << profile.wind.speed_mps() << "m/s</text>\n"
+        << "    <g transform=\"translate(" << (wx + 56) << ',' << (wy + 14) << ") rotate("
+        << std::setprecision(1) << w_deg << ")\">\n"
+        << "      <line x1=\"-7\" y1=\"0\" x2=\"6\" y2=\"0\" stroke=\"#38bdf8\" "
+           "stroke-width=\"1.6\"/>\n"
+        << "      <polygon points=\"8,0 2,-3.5 3.5,0 2,3.5\" fill=\"#38bdf8\"/>\n"
+        << "    </g>\n"
+        << "  </g>\n";
+  }
+
   // Physical Scale Bar (bottom-right inside map frame)
   const double bar_km = (map.width() * km_per_cell >= 8.0) ? 2.0 : 1.0;
   const int bar_px = static_cast<int>(std::round((bar_km / km_per_cell) * static_cast<double>(cell_px)));
@@ -1004,6 +1028,169 @@ bool SvgExporter::write_pareto_to_file(const std::string& path,
                                        const FlightProfile& flight_profile) {
   return write_string_file(
       path, to_pareto_svg(map, profiles, start, goal, title, cell_px, flight_profile));
+}
+
+std::string SvgExporter::to_simulation_svg(const SimulationResult& sim,
+                                           std::string_view title,
+                                           int cell_px,
+                                           const FlightProfile& flight_profile) {
+  cell_px = std::max(10, cell_px);
+  const GridMap& map = sim.final_map;
+  const int left_pad = 44;
+  const int right_pad = 22;
+  const int header_h = 98;
+  const int footer_h = 54;
+  const int map_w = map.width() * cell_px;
+  const int map_h = map.height() * cell_px;
+  const int total_w = std::max(840, left_pad + map_w + right_pad);
+  const int total_h = header_h + map_h + footer_h + 14;
+  const int map_origin_x = left_pad + (total_w - left_pad - right_pad - map_w) / 2;
+  const int map_origin_y = header_h;
+
+  std::ostringstream svg;
+  svg << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
+  svg << "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" << total_w << "\" height=\""
+      << total_h << "\" viewBox=\"0 0 " << total_w << ' ' << total_h << "\">\n";
+  write_svg_defs(svg);
+  svg << "  <rect width=\"100%\" height=\"100%\" fill=\"url(#bgGrad)\"/>\n";
+
+  // Top GCS header bar
+  svg << "  <rect x=\"14\" y=\"10\" width=\"" << (total_w - 28)
+      << "\" height=\"64\" rx=\"7\" fill=\"url(#hudCard)\" stroke=\"#1e293b\" stroke-width=\"1.2\"/>\n";
+  svg << "  <text x=\"26\" y=\"30\" fill=\"#fbbf24\" font-family=\"monospace\" font-size=\"9.5\" "
+         "font-weight=\"bold\" letter-spacing=\"1.2\">CLOSED-LOOP DYNAMIC POP-UP REPLANNING "
+         "SIMULATION</text>\n";
+  svg << "  <text x=\"26\" y=\"50\" fill=\"#f8fafc\" font-family=\"system-ui, -apple-system, "
+         "sans-serif\" font-size=\"16\" font-weight=\"700\">"
+      << xml_escape(title) << "</text>\n";
+
+  std::ostringstream sub;
+  sub << std::fixed << std::setprecision(1) << sim.algorithm_name
+      << " · Replans: " << sim.replan_events.size()
+      << " · Blind P(survive): " << sim.baseline_survive_without_replan_pct
+      << "% → Replanned: " << sim.telemetry.survival_probability_pct << '%';
+  svg << "  <text x=\"26\" y=\"65\" fill=\"#94a3b8\" font-family=\"monospace\" font-size=\"10.5\">"
+      << xml_escape(sub.str()) << "</text>\n";
+
+  // Right KPI pills
+  if (sim.succeeded()) {
+    std::ostringstream dist_val, fuel_val, surv_val, cpu_val;
+    dist_val << std::fixed << std::setprecision(2) << sim.telemetry.smoothed_distance_km << " km";
+    fuel_val << std::fixed << std::setprecision(0) << sim.telemetry.fuel_remaining_pct << '%';
+    surv_val << std::fixed << std::setprecision(1) << sim.telemetry.survival_probability_pct << '%';
+    const double replan_ms =
+        sim.replan_events.empty()
+            ? (static_cast<double>(sim.total_compute_us) / 1000.0)
+            : (static_cast<double>(sim.replan_events.front().replan_runtime_us) / 1000.0);
+    cpu_val << std::fixed << std::setprecision(2) << replan_ms << " ms";
+
+    const int pill_y = 25;
+    const int rx = total_w - 24;
+    render_kpi_pill(svg, rx - 88, pill_y, 88, "REPLAN", cpu_val.str(), "#a78bfa");
+    render_kpi_pill(svg, rx - 168, pill_y, 74, "FUEL REM", fuel_val.str(), "#38bdf8");
+    render_kpi_pill(svg, rx - 270, pill_y, 96, "SURVIVABILITY", surv_val.str(),
+                    survivability_color(sim.telemetry.survival_probability_pct));
+    render_kpi_pill(svg, rx - 352, pill_y, 76, "ETE", sim.telemetry.format_ete(), "#fbbf24");
+    render_kpi_pill(svg, rx - 448, pill_y, 90, "DISTANCE", dist_val.str(), "#e2e8f0");
+  }
+
+  // Map canvas
+  svg << "  <g transform=\"translate(" << map_origin_x << ',' << map_origin_y << ")\">\n";
+  render_base_terrain_and_threats(svg, map, {}, cell_px, false, true, true, true, flight_profile);
+
+  // 1. Pre-flight initial plan (dashed purple/coral showing where UAV WOULD have flown!)
+  if (sim.initial_path.size() >= 2) {
+    svg << "    <polyline fill=\"none\" stroke=\"#c084fc\" stroke-opacity=\"0.72\" "
+           "stroke-width=\"2.2\" stroke-dasharray=\"6 4\" stroke-linecap=\"round\" points=\"";
+    for (std::size_t i = 0; i < sim.initial_path.size(); ++i) {
+      const double px =
+          (static_cast<double>(sim.initial_path[i].x) + 0.5) * static_cast<double>(cell_px);
+      const double py =
+          (static_cast<double>(sim.initial_path[i].y) + 0.5) * static_cast<double>(cell_px);
+      if (i > 0) {
+        svg << ' ';
+      }
+      svg << std::fixed << std::setprecision(1) << px << ',' << py;
+    }
+    svg << "\"/>\n";
+  }
+
+  // 2. Executed adaptive evasive flight path (glowing emerald-cyan)
+  const auto& exec_pts =
+      sim.smoothed_flown_path.size() >= 2 ? sim.smoothed_flown_path : sim.flown_path;
+  if (exec_pts.size() >= 2) {
+    const std::string d_path = build_filleted_flight_path(exec_pts, cell_px);
+    svg << "    <path d=\"" << d_path << "\" fill=\"none\" stroke=\"#34d399\" stroke-width=\""
+        << std::max(2.8, static_cast<double>(cell_px) * 0.22)
+        << "\" stroke-linecap=\"round\" stroke-linejoin=\"round\" filter=\"url(#routeGlow)\"/>\n";
+    svg << "    <path d=\"" << d_path
+        << "\" fill=\"none\" stroke=\"#ecfdf5\" stroke-width=\"1.0\" stroke-opacity=\"0.85\"/>\n";
+    render_trajectory_accents(svg, exec_pts, cell_px, "#34d399", true);
+  }
+
+  // 3. Pop-up threat detection / replan alert markers
+  for (const auto& evt : sim.replan_events) {
+    const double rx = (static_cast<double>(evt.uav_position.x) + 0.5) * static_cast<double>(cell_px);
+    const double ry = (static_cast<double>(evt.uav_position.y) + 0.5) * static_cast<double>(cell_px);
+    svg << "    <circle cx=\"" << std::fixed << std::setprecision(1) << rx << "\" cy=\"" << ry
+        << "\" r=\"11\" fill=\"none\" stroke=\"#fbbf24\" stroke-width=\"1.6\" "
+           "stroke-dasharray=\"3 2\"/>\n";
+    svg << "    <polygon points=\"" << rx << ',' << (ry - 7.5) << ' ' << (rx + 7.0) << ','
+        << (ry + 5.5) << ' ' << (rx - 7.0) << ',' << (ry + 5.5)
+        << "\" fill=\"#f59e0b\" stroke=\"#020617\" stroke-width=\"1.2\"/>\n";
+    svg << "    <text x=\"" << rx << "\" y=\"" << (ry + 3.5)
+        << "\" text-anchor=\"middle\" fill=\"#020617\" font-family=\"monospace\" "
+           "font-size=\"8.5\" font-weight=\"bold\">!</text>\n";
+
+    std::ostringstream pill;
+    pill << "POP-UP " << evt.threat_id << " · REPLAN " << std::fixed << std::setprecision(2)
+         << (static_cast<double>(evt.replan_runtime_us) / 1000.0) << "ms";
+    const std::string pill_s = pill.str();
+    const int pw = static_cast<int>(pill_s.size()) * 6 + 12;
+    const double px = std::clamp(rx - static_cast<double>(pw) * 0.5, 4.0,
+                                 static_cast<double>(map_w - pw - 4));
+    const double py = std::clamp(ry - 27.0, 4.0, static_cast<double>(map_h - 18));
+    svg << "    <rect x=\"" << px << "\" y=\"" << py << "\" width=\"" << pw
+        << "\" height=\"15\" rx=\"3\" fill=\"#1c1917\" fill-opacity=\"0.92\" stroke=\"#f59e0b\" "
+           "stroke-width=\"1\"/>\n";
+    svg << "    <text x=\"" << (px + 6.0) << "\" y=\"" << (py + 10.8)
+        << "\" fill=\"#fde68a\" font-family=\"monospace\" font-size=\"9.2\" font-weight=\"bold\">"
+        << xml_escape(pill_s) << "</text>\n";
+  }
+
+  render_waypoint_markers(svg, sim.requested_waypoints, cell_px);
+  svg << "  </g>\n";
+
+  render_km_rulers_and_compass(svg, map, map_origin_x, map_origin_y, cell_px, flight_profile);
+
+  // Footer legend
+  const int ly = map_origin_y + map_h + 30;
+  svg << "  <g font-family=\"monospace\" font-size=\"10.5\" fill=\"#cbd5e1\">\n"
+      << "    <line x1=\"24\" y1=\"" << (ly - 4) << "\" x2=\"48\" y2=\"" << (ly - 4)
+      << "\" stroke=\"#c084fc\" stroke-width=\"2.4\" stroke-dasharray=\"5 3\"/>\n"
+      << "    <text x=\"54\" y=\"" << ly << "\">Pre-Flight Plan</text>\n"
+      << "    <line x1=\"180\" y1=\"" << (ly - 4) << "\" x2=\"204\" y2=\"" << (ly - 4)
+      << "\" stroke=\"#34d399\" stroke-width=\"3\"/>\n"
+      << "    <text x=\"210\" y=\"" << ly << "\">Live Replanned Route</text>\n"
+      << "    <polygon points=\"368," << (ly - 10) << " 374," << (ly + 1) << " 362," << (ly + 1)
+      << "\" fill=\"#f59e0b\"/>\n"
+      << "    <text x=\"380\" y=\"" << ly << "\">Pop-Up SAM Alert &amp; Onboard Replan</text>\n"
+      << "    <rect x=\"642\" y=\"" << (ly - 10)
+      << "\" width=\"12\" height=\"12\" fill=\"url(#shadowHatch)\" stroke=\"#38bdf8\" "
+         "stroke-opacity=\"0.4\"/>\n"
+      << "    <text x=\"659\" y=\"" << ly << "\">Radar Shadow</text>\n"
+      << "  </g>\n";
+
+  svg << "</svg>\n";
+  return svg.str();
+}
+
+bool SvgExporter::write_simulation_to_file(const std::string& path,
+                                           const SimulationResult& sim,
+                                           std::string_view title,
+                                           int cell_px,
+                                           const FlightProfile& flight_profile) {
+  return write_string_file(path, to_simulation_svg(sim, title, cell_px, flight_profile));
 }
 
 }  // namespace uav_planner

@@ -10,6 +10,7 @@
 #include "uav_planner/core/flight_telemetry.hpp"
 #include "uav_planner/core/grid_map.hpp"
 #include "uav_planner/core/grid_pos.hpp"
+#include "uav_planner/sim/mission_simulator.hpp"
 
 namespace uav_planner {
 
@@ -85,6 +86,19 @@ class SvgExporter {
                                                  std::string_view title,
                                                  int cell_px = 18,
                                                  const FlightProfile& flight_profile = {});
+
+  /// Renders a closed-loop dynamic pop-up threat simulation: pre-flight plan (dashed violet),
+  /// mid-flight pop-up detection alert marker, and live replanned evasive trajectory.
+  [[nodiscard]] static std::string to_simulation_svg(const SimulationResult& sim,
+                                                     std::string_view title,
+                                                     int cell_px = 18,
+                                                     const FlightProfile& flight_profile = {});
+
+  [[nodiscard]] static bool write_simulation_to_file(const std::string& path,
+                                                     const SimulationResult& sim,
+                                                     std::string_view title,
+                                                     int cell_px = 18,
+                                                     const FlightProfile& flight_profile = {});
 };
 
 }  // namespace uav_planner

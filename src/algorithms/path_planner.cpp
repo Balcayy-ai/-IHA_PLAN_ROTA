@@ -89,7 +89,7 @@ PlanResult BestFirstPlanner::run_best_first_search(const GridMap& map,
     return result;
   }
 
-  const CostModel cost_model(config.risk_weight);
+  const CostModel cost_model(config.risk_weight, config.flight_profile);
   const double min_unit = cost_model.min_unit_cost(map);
 
   std::priority_queue<OpenEntry, std::vector<OpenEntry>, OpenEntryGreater> open_set;

@@ -77,6 +77,8 @@ std::string JsonExporter::to_json(std::string_view scenario_name,
     out << "    \"smoothed_distance_km\": " << telemetry->smoothed_distance_km << ",\n";
     out << "    \"flight_time_sec\": " << telemetry->flight_time_sec << ",\n";
     out << "    \"ete\": \"" << telemetry->format_ete() << "\",\n";
+    out << "    \"fuel_used_kg\": " << telemetry->fuel_used_kg << ",\n";
+    out << "    \"fuel_remaining_pct\": " << telemetry->fuel_remaining_pct << ",\n";
     out << "    \"survival_probability_pct\": " << telemetry->survival_probability_pct << ",\n";
     out << "    \"exposed_path_pct\": " << telemetry->exposed_path_pct << ",\n";
     out << "    \"max_elevation_m\": " << telemetry->max_elevation_m << "\n";

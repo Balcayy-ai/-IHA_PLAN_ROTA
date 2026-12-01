@@ -77,6 +77,7 @@ MissionScenario ScenarioLoader::load_from_string(std::string_view content) {
   std::vector<HillSpec> elevation_hills;
   std::vector<RidgeSpec> elevation_ridges;
   std::vector<ThreatSource> threats;
+  std::vector<PopupThreatEvent> popup_threats;
   int clearance = 0;
   double default_risk_weight = 3.0;
   FlightProfile flight_profile{};
@@ -136,6 +137,53 @@ MissionScenario ScenarioLoader::load_from_string(std::string_view content) {
         throw std::runtime_error("Line " + std::to_string(line_no) +
                                  ": invalid 'survival_alpha <val>' directive.");
       }
+    } else if (keyword == "wind") {
+      if (!(tokens >> flight_profile.wind.vx_mps >> flight_profile.wind.vy_mps)) {
+        throw std::runtime_error("Line " + std::to_string(line_no) +
+                                 ": invalid 'wind <vx_mps> <vy_mps>' directive.");
+      }
+    } else if (keyword == "fuel_capacity_kg") {
+      if (!(tokens >> flight_profile.fuel_capacity_kg) || flight_profile.fuel_capacity_kg <= 0.0) {
+        throw std::runtime_error("Line " + std::to_string(line_no) +
+                                 ": invalid 'fuel_capacity_kg <kg>' directive.");
+      }
+    } else if (keyword == "fuel_burn_kg_per_km") {
+      if (!(tokens >> flight_profile.fuel_burn_kg_per_km) ||
+          flight_profile.fuel_burn_kg_per_km < 0.0) {
+        throw std::runtime_error("Line " + std::to_string(line_no) +
+                                 ": invalid 'fuel_burn_kg_per_km <val>' directive.");
+      }
+    } else if (keyword == "popup_threat") {
+      PopupThreatEvent evt;
+      std::string falloff_str = "gaussian";
+      if (!(tokens >> evt.trigger_progress_ratio >> evt.threat.id >> evt.threat.center.x >>
+            evt.threat.center.y >> evt.threat.radius >> evt.threat.peak_intensity) ||
+          evt.trigger_progress_ratio <= 0.0 || evt.trigger_progress_ratio >= 1.0) {
+        throw std::runtime_error(
+            "Line " + std::to_string(line_no) +
+            ": invalid 'popup_threat <trigger_0..1> <id> <cx> <cy> <radius> <intensity> "
+            "[falloff] [masked]'.");
+      }
+      if (tokens >> falloff_str) {
+        const auto parsed = parse_threat_falloff(falloff_str);
+        if (!parsed.has_value()) {
+          throw std::runtime_error("Line " + std::to_string(line_no) +
+                                   ": unknown popup threat falloff '" + falloff_str + "'.");
+        }
+        evt.threat.falloff = *parsed;
+      }
+      std::string mask_str;
+      if (tokens >> mask_str) {
+        if (mask_str == "masked" || mask_str == "los" || mask_str == "true") {
+          evt.threat.terrain_masked = true;
+        } else if (mask_str == "unmasked" || mask_str == "false") {
+          evt.threat.terrain_masked = false;
+        } else {
+          throw std::runtime_error("Line " + std::to_string(line_no) +
+                                   ": unknown popup threat mask mode '" + mask_str + "'.");
+        }
+      }
+      popup_threats.push_back(std::move(evt));
     } else if (keyword == "elevation_hill") {
       HillSpec hill;
       if (!(tokens >> hill.center.x >> hill.center.y >> hill.radius >> hill.peak_m) ||
@@ -279,6 +327,7 @@ MissionScenario ScenarioLoader::load_from_string(std::string_view content) {
       std::move(description),
       std::move(map),
       std::move(waypoints),
+      std::move(popup_threats),
       clearance,
       default_risk_weight,
       flight_profile,

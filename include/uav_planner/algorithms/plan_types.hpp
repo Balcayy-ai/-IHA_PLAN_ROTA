@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "uav_planner/algorithms/heuristics.hpp"
+#include "uav_planner/core/flight_telemetry.hpp"
 #include "uav_planner/core/grid_map.hpp"
 #include "uav_planner/core/grid_pos.hpp"
 
@@ -28,6 +29,7 @@ struct PlanConfig {
   double heuristic_weight{1.0};  ///< 1.0 = optimal A*, > 1.0 = bounded-suboptimal Weighted A*.
   bool prevent_corner_cutting{true};
   bool record_explored{false};
+  FlightProfile flight_profile{};
 };
 
 struct SearchMetrics {
