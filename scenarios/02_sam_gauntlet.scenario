@@ -1,23 +1,27 @@
-# Scenario 02: SAM Gauntlet Tactical Defense Zone
-# Showcases No-Fly Zones, safety clearance buffers, overlapping Gaussian/Inverse-Square/Linear
-# threat fields, and dramatic A* vs Dijkstra search-space pruning.
+# Scenario 02: SAM Gauntlet Alpine Defense Zone (Dijkstra vs A* Showcase)
+# Theater: 14.0 km x 8.0 km @ 250 m/cell | Cruise: 45 m/s
+# Topographic mountain ridges with terrain-masked SAM batteries + safety clearance buffer.
 
-name SAM Gauntlet Tactical Defense Zone
-description Mountain no-fly ridges guarded by overlapping SAM and early-warning radars
-size 54 30
+name SAM Gauntlet Alpine Defense Zone
+description Alpine no-fly ridges guarded by overlapping terrain-masked SAM and radar batteries
+size 56 32
+cell_size_m 250.0
+cruise_speed_mps 45.0
 clearance 1
 risk_weight 4.5
-start 3 15
-goal 50 15
+start 3 16
+goal 52 16
 
-# Terrain & restricted airspace no-fly zones
-nfz_rect 14 4 16 17
-nfz_rect 27 12 29 26
-nfz_circle 39 9 3.0
-nfz_circle 21 24 2.2
+# Natural alpine ridges whose peaks above 2050 m form organic NFZ terrain barriers
+elevation_ridge 15 4 17 17 2.8 2500 0.25 2050
+elevation_ridge 29 14 31 27 2.8 2500 0.25 2050
+elevation_hill 41 9 5.5 2400 0.25 2050
+elevation_hill 22 25 4.8 2250 0.20 2050
+elevation_hill 8 7 6.5 1300 0.15 0
+elevation_hill 47 24 7.0 1450 0.15 0
 
-# Layered air-defense threat emitters
-threat SAM-NORTH 19 6 8.0 5.5 gaussian
-threat RADAR-MID 24 14 7.5 4.0 inverse_square
-threat SAM-SOUTH 34 22 8.5 5.0 gaussian
-threat EW-GUARD 43 17 6.5 3.5 linear
+# Layered air-defense threat emitters (with LOS terrain masking)
+threat SAM-NORTH 21 6 9.0 5.5 gaussian masked
+threat RADAR-MID 25 15 8.0 4.2 inverse_square masked
+threat SAM-SOUTH 36 23 9.0 5.0 gaussian masked
+threat EW-GUARD 45 17 7.0 3.5 linear

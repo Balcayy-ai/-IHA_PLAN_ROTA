@@ -1,19 +1,25 @@
-# Scenario 01: Central SAM Radar Corridor
-# Demonstrates risk_weight (lambda) trade-off:
-#   lambda = 0.0 -> flies straight through SAM-ALPHA (shortest distance, high radar risk)
-#   lambda = 6.0 -> cleanly flanks around the radar envelope (longer path, near-zero exposure)
+# Scenario 01: Mountain Valley Radar Corridor (Multi-Profile Pareto Trade-Off)
+# Theater: 11.5 km x 6.5 km @ 250 m/cell | Cruise: 45 m/s (~162 km/h)
+# Demonstrates Aggressive (lambda=0) vs Balanced (lambda=1.5) vs Stealth (lambda=8.0)
 
-name Radar Corridor Trade-Off
-description Central SAM dome obstructing direct transit with safe northern and southern flanks
-size 38 22
+name Mountain Valley Radar Corridor
+description Valley transit guarded by SAM-ALPHA and flanking electronic warfare nodes
+size 46 26
+cell_size_m 250.0
+cruise_speed_mps 45.0
 clearance 0
 risk_weight 5.0
-start 2 11
-goal 35 11
+start 3 13
+goal 42 13
 
-nfz_rect 17 0 20 3
-nfz_rect 17 18 20 21
+# Northern and southern canyon mountain walls (peaks >= 2100 m act as NFZ)
+elevation_ridge 15 1 28 3 3.2 2450 0.25 2050
+elevation_ridge 16 24 29 22 3.2 2450 0.25 2050
+elevation_hill 8 5 6.5 1350 0.15 0
+elevation_hill 37 20 6.5 1400 0.15 0
+elevation_hill 36 5 5.5 1100 0.12 0
 
-threat SAM-ALPHA 19 11 7.5 6.0 gaussian
-threat EW-WEST 11 7 4.5 2.5 linear
-threat EW-EAST 27 15 4.5 2.5 inverse_square
+# Layered air defenses along valley axis
+threat SAM-ALPHA 23 13 8.5 6.5 gaussian
+threat EW-WEST 13 9 5.5 2.8 linear
+threat EW-EAST 33 17 5.5 2.8 inverse_square

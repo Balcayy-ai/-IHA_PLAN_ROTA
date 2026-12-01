@@ -1,0 +1,37 @@
+# Scenario 05: Terrain-Masked Stealth Infiltration (Radar Shadow Exploitation)
+# Theater: 15.0 km x 8.5 km @ 250 m/cell | Cruise: 48 m/s
+# High alpine ridges cast dark LOS radar shadows behind two overlapping long-range SAM batteries.
+# Because northern/southern valley rims are sealed by terrain, the A* planner automatically
+# discovers and threads the needle through the mountain-masked radar blind spots!
+
+name Terrain-Masked Stealth Infiltration
+description Alpine mountain ridges cast LOS radar shadows exploited by the A* stealth trajectory
+size 60 34
+cell_size_m 250.0
+cruise_speed_mps 48.0
+clearance 1
+risk_weight 8.0
+start 3 26
+goal 56 8
+
+# Northern and southern canyon walls framing the tactical valley
+elevation_ridge 10 0 30 1 2.4 2500 0.20 2050
+elevation_ridge 30 33 50 32 2.4 2500 0.20 2050
+
+# Two interior alpine ridges positioned directly between the SAM batteries and the stealth corridor
+elevation_ridge 15 14 28 19 2.4 2550 0.20 2050
+elevation_ridge 32 14 45 19 2.4 2550 0.20 2050
+
+# Secondary terrain relief foothills for realistic topographic contours
+elevation_hill 10 28 6.0 1350 0.12 0
+elevation_hill 50 6 6.0 1350 0.12 0
+elevation_hill 48 25 6.5 1450 0.12 0
+elevation_hill 11 8 6.0 1300 0.12 0
+
+# Long-range SAM batteries with terrain LOS masking enabled:
+# SAM-ALPHA (north of ridge 1) casts a wide radar shadow south of ridge 1!
+# SAM-BRAVO (south of ridge 2) casts a wide radar shadow north of ridge 2!
+threat SAM-ALPHA 19 8 13.5 6.5 gaussian masked
+threat SAM-BRAVO 41 26 13.5 6.5 gaussian masked
+threat EW-WEST 8 15 6.5 3.5 inverse_square masked
+threat EW-EAST 52 19 6.5 3.5 inverse_square masked
