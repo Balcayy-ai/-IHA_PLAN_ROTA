@@ -61,6 +61,8 @@ add_library(uav_planner_core STATIC
   src/algorithms/path_planner.cpp
   src/algorithms/astar_planner.cpp
   src/algorithms/dijkstra_planner.cpp
+  src/algorithms/path_smoother.cpp
+  src/algorithms/mission_planner.cpp
 )
 add_library(uav_planner::core ALIAS uav_planner_core)
 
@@ -113,6 +115,7 @@ if(UAV_PLANNER_BUILD_TESTS)
     tests/test_grid_map.cpp
     tests/test_heuristics_cost.cpp
     tests/test_planners.cpp
+    tests/test_mission_smoother.cpp
   )
   set_target_properties(
     uav_planner_tests
