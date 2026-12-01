@@ -1,0 +1,32 @@
+# Scenario 06: Dynamic Pop-Up SAM Ambush Under Crosswind
+# Theater: 58x32 (14.5 km x 8.0 km @ 250 m/cell) | Crosswind: (-10, 6) m/s
+# Mid-flight at 32% sortie progress, a previously silent mobile SAM battery (POPUP-SAM)
+# activates directly ahead on the pre-flight route; the onboard A* planner dynamically
+# replans around the ambush using an adjacent alpine ridge's radar shadow!
+
+name Dynamic Pop-Up SAM Ambush & Onboard Replanning
+description Silent mobile SAM activates mid-flight under crosswind, triggering live onboard replanning
+size 58 32
+cell_size_m 250.0
+cruise_speed_mps 46.0
+wind -10.0 6.0
+fuel_capacity_kg 18.0
+fuel_burn_kg_per_km 0.22
+clearance 1
+risk_weight 6.5
+start 3 16
+goal 54 16
+
+# Alpine ridges and foothills
+elevation_ridge 18 4 21 12 2.5 2500 0.20 2050
+elevation_ridge 32 19 41 21 2.4 2550 0.20 2050
+elevation_hill 11 25 6.5 1400 0.15 0
+elevation_hill 46 8 6.5 1450 0.15 0
+
+# Known pre-flight threats
+threat SAM-NORTH 23 6 8.5 5.0 gaussian masked
+threat EW-SOUTH 16 26 7.5 3.5 inverse_square masked
+threat RADAR-EAST 49 23 7.5 4.2 linear masked
+
+# Hidden mobile SAM that turns on mid-flight directly on the pre-flight flight corridor!
+popup_threat 0.30 SA-15-MOBILE 34 14 9.5 7.5 gaussian masked

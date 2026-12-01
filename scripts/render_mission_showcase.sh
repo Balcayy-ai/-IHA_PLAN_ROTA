@@ -41,13 +41,26 @@ echo "==> [2/4] Rendering realistic tactical GCS SVG showcases..."
   --export-svg docs/assets/multi_waypoint_isr.svg \
   --export-json outputs/multi_waypoint_isr.json
 
-echo "==> [3/4] Generating empirical Pareto & Big-O scaling chart SVG..."
+# 5. Closed-Loop Dynamic Pop-Up SAM Ambush Simulation Under Crosswind
+"$CLI" \
+  --scenario scenarios/06_dynamic_popup_ambush.scenario \
+  --algo astar --heuristic octile --no-color \
+  --export-sim-svg docs/assets/dynamic_popup_replan.svg \
+  --export-json outputs/dynamic_popup.json
+
+echo "==> [3/5] Generating empirical Pareto & Big-O scaling chart SVG..."
 python3 scripts/analyze_mission_telemetry.py \
   --cli "$CLI" \
   --scenario scenarios/01_corridor_radar.scenario \
   --output-svg docs/assets/performance_and_pareto_chart.svg
 
-echo "==> [4/4] Validating XML integrity of all generated SVGs..."
+echo "==> [4/5] Running 50-Case Monte Carlo Simulation Training & Calibration Dashboard..."
+python3 scripts/train_and_calibrate_50_cases.py \
+  --cli "$CLI" \
+  --out-svg docs/assets/simulation_50_cases_dashboard.svg \
+  --out-md docs/CALIBRATION_50_CASES.md
+
+echo "==> [5/5] Validating XML integrity of all generated SVGs..."
 python3 - <<'PY'
 import glob
 import xml.etree.ElementTree as ET
