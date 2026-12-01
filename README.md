@@ -11,8 +11,9 @@
 | **Dil & Standart** | **C++20** (`CMAKE_CXX_STANDARD 20`, sıfır harici bağımlılıklı saf STL çekirdek) |
 | **Harita Çözünürlüğü** | `25x25` – **`500x500` grid** (`250.000` hücreye kadar doğrulanmış topografik 2D harita) |
 | **Ortalama Rota Süresi** | **`< 22 ms`** (`500x500` A\* Octile: `21.42 ms`, Weighted A\*: `12.62 ms`) · **`< 4 ms`** (`200x200` A\* Octile: `3.29 ms`) |
-| **Gerçekçi Fizik & Radar** | Topografik yükselti & tırmanma maliyeti, dağ arkası **LOS radar gölgeleme**, km ölçeği, ETE ve hayatta kalma olasılığı $P_{\text{survive}}$ |
-| **Test Çerçevesi** | **GoogleTest (v1.15.2) + CTest** — 27 birim & sınır testi (`UBSan` + CI `ASan/UBSan`) |
+| **Gerçekçi Fizik & Radar** | Topografik yükselti, yönlü rüzgar enerjisi ($k_{\text{wind}} \ge 1$), yakıt bütçesi, dağ arkası **LOS radar gölgeleme**, havada **Pop-Up SAM yeniden planlama** |
+| **50-Vaka Kalibrasyon** | **5 rejim × 10 senaryo = 50 görev** (`440` C++20 koşusu), `40/40` `A* == Dijkstra` doğrulaması, ortalama **`+%78.3`** hayatta kalma artışı (`%15.4 → %93.7`) |
+| **Test Çerçevesi** | **GoogleTest (v1.15.2) + CTest** — 30 birim, sınır & simülasyon testi (`UBSan` + CI `ASan/UBSan`) |
 
 > **English Summary:** A zero-dependency modern **C++20** tactical UAV mission-planning core (`uav_planner_core`), CLI, and simulation script suite implementing **A\***, **Dijkstra**, and bounded-suboptimal **Weighted A\*** over topographic 2D theaters up to **500×500 (250,000 cells)** with **`< 22 ms`** average optimal runtime. Models No-Fly Zones (NFZ), elevation ridges with operational ceiling cutoffs, obstacle safety buffers, **terrain-masked radar LOS shadowing**, superposed `Gaussian`/`Inverse-Square`/`Linear` SAM fields, no-corner-cutting 8-way kinematics, multi-waypoint ISR sorties, Supercover DDA trajectory smoothing, **GoogleTest/CTest** verification, and Ground Control Station (GCS) **SVG / JSON / ANSI** rendering.
 
@@ -46,7 +47,19 @@ Topografik *SAM Gauntlet* haritasında A\* (`Octile`), Dijkstra ile **birebir ay
 
 ![Multi-Waypoint Alpine ISR Sortie](docs/assets/multi_waypoint_isr.svg)
 
-### 5. Ampirik Pareto Hayatta Kalma Eğrisi ve `25x25 → 500x500` Big-O Performans Analizi
+### 5. Kapalı Döngü Dinamik Pop-Up SAM Pususu ve Anlık Yeniden Planlama
+
+Uçuşun `%30`'unda rota üstünde aniden açılan mobil `SA-15-MOBILE` bataryası, `12 m/s` yan rüzgar altında tespit edilir edilmez yerleşik A\* motoru **nedensel (causal) canlı kaçınma rotası** üretir (`Blind P(survive): %0.4 → Replanned: %100.0`, kalan yakıt `%74.4`):
+
+![Closed-Loop Dynamic Pop-Up Replanning](docs/assets/dynamic_popup_replan.svg)
+
+### 6. 50-Senaryo Monte Carlo Simülasyon Eğitimi ve Politika Kalibrasyonu
+
+5 farklı operasyonel rejimde (*Alpine Radar Shadow*, *Dense SAM Gauntlet*, *High-Wind Transit*, *Multi-Waypoint ISR*, *Dynamic Pop-Up Ambush*) toplam **50 benzersiz görev** ve **440 C++20 değerlendirmesi** koşturularak rejim bazlı optimal $(\lambda^*, w^*)$ politikaları öğrenildi ([detaylı 50-vaka raporu](docs/CALIBRATION_50_CASES.md)):
+
+![50-Case Simulation and Calibration Dashboard](docs/assets/simulation_50_cases_dashboard.svg)
+
+### 7. Ampirik Pareto Hayatta Kalma Eğrisi ve `25x25 → 500x500` Big-O Performans Analizi
 
 ![Empirical Telemetry and Big-O Analytics](docs/assets/performance_and_pareto_chart.svg)
 
@@ -109,10 +122,11 @@ ctest --preset release --output-on-failure
 
 | Betik | Görev |
 | :--- | :--- |
-| `scripts/render_mission_showcase.sh` | Release motorunu derler, tüm taktik GCS `.svg` haritalarını ve Pareto/Big-O grafiğini üretir, XML doğrulamasını yapar |
+| `scripts/render_mission_showcase.sh` | Release motorunu derler, tüm taktik GCS `.svg` haritalarını, 50-vaka panosunu ve Pareto/Big-O grafiğini üretip XML doğrular |
+| `scripts/train_and_calibrate_50_cases.py` | 5 operasyonel rejimde **50 taktik senaryo** koşturur, A\*==Dijkstra denkliğini doğrular, optimal $(\lambda^*, w^*)$ politikalarını kalibre eder ve pano/rapor üretir |
 | `scripts/generate_realistic_scenarios.py` | Verilen tohum (`--seed`), boyut, dağ sırtı ve maskeli radar sayısıyla prosedürel gerçekçi `.scenario` haritaları üretir |
 | `scripts/analyze_mission_telemetry.py` | C++ motorundan JSON telemetri & benchmark verisi toplayarak `performance_and_pareto_chart.svg` grafiğini oluşturur |
-| `scripts/run_full_verification.sh` | `Release`, `Debug` ve `UBSan + -Werror` derlemeleri + tüm CTest testleri + tüm senaryo smoke testlerini tek komutta koşturur |
+| `scripts/run_full_verification.sh` | `Release`, `Debug` ve `UBSan + -Werror` derlemeleri + tüm 30 CTest testi + tüm senaryo smoke testlerini tek komutta koşturur |
 
 ### Örnek Komutlar
 
@@ -151,12 +165,13 @@ python3 scripts/generate_realistic_scenarios.py \
 ├── include/uav_planner/
 │   ├── core/                          # GridPos, Cell, ThreatSource, GridMap, CostModel, FlightTelemetry
 │   ├── algorithms/                    # Heuristics, IPathPlanner, AStar, Dijkstra, PathSmoother, MissionPlanner
+│   ├── sim/                           # DynamicMissionSimulator (closed-loop wind/fuel/pop-up replanning)
 │   └── io/                            # ScenarioLoader, TerminalVisualizer, SvgExporter, JsonExporter
 ├── src/                               # Kütüphane implementasyonları + uav_planner_cli (main.cpp)
-├── scenarios/                         # 5 adet gerçekçi taktik görev senaryosu (.scenario)
-├── scripts/                           # Prosedürel senaryo, GCS SVG vitrin, telemetri grafik & doğrulama betikleri
-├── tests/                             # 27 adet GoogleTest birim & sınır testi
-└── docs/                              # Mimari, Big-O analizi ve üretilmiş GCS SVG görselleri
+├── scenarios/                         # 6 adet gerçekçi taktik görev senaryosu (.scenario)
+├── scripts/                           # Prosedürel senaryo, 50-vaka kalibrasyon, GCS SVG vitrin & doğrulama betikleri
+├── tests/                             # 30 adet GoogleTest birim, sınır & simülasyon testi
+└── docs/                              # Mimari, Big-O, 50-vaka kalibrasyon raporu & GCS SVG görselleri
 ```
 
 ---
