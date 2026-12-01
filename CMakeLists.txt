@@ -54,6 +54,9 @@ endif()
 # Core zero-dependency C++20 STL library
 add_library(uav_planner_core STATIC
   src/version.cpp
+  src/core/threat_source.cpp
+  src/core/grid_map.cpp
+  src/core/cost_model.cpp
 )
 add_library(uav_planner::core ALIAS uav_planner_core)
 
@@ -101,4 +104,23 @@ if(UAV_PLANNER_BUILD_TESTS)
   set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
   FetchContent_MakeAvailable(googletest)
   include(GoogleTest)
+
+  add_executable(uav_planner_tests
+    tests/test_grid_map.cpp
+  )
+  set_target_properties(
+    uav_planner_tests
+    PROPERTIES
+      CXX_STANDARD 20
+      CXX_STANDARD_REQUIRED ON
+      CXX_EXTENSIONS OFF
+  )
+  target_link_libraries(
+    uav_planner_tests
+    PRIVATE
+      uav_planner::core
+      uav_planner_compiler_options
+      GTest::gtest_main
+  )
+  gtest_discover_tests(uav_planner_tests)
 endif()
