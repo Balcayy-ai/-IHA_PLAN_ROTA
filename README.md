@@ -9,27 +9,46 @@
 | Teknik Özellik | Değer |
 | :--- | :--- |
 | **Dil & Standart** | **C++20** (`CMAKE_CXX_STANDARD 20`, sıfır harici bağımlılıklı saf STL çekirdek) |
-| **Harita Çözünürlüğü** | `25x25` – **`500x500` grid** (`250.000` hücreye kadar doğrulanmış 2D taktik harita) |
+| **Harita Çözünürlüğü** | `25x25` – **`500x500` grid** (`250.000` hücreye kadar doğrulanmış topografik 2D harita) |
 | **Ortalama Rota Süresi** | **`< 22 ms`** (`500x500` A\* Octile: `21.42 ms`, Weighted A\*: `12.62 ms`) · **`< 4 ms`** (`200x200` A\* Octile: `3.29 ms`) |
-| **Test Çerçevesi** | **GoogleTest (v1.15.2) + CTest** — 26 birim & sınır testi (`UBSan` + CI `ASan/UBSan`) |
+| **Gerçekçi Fizik & Radar** | Topografik yükselti & tırmanma maliyeti, dağ arkası **LOS radar gölgeleme**, km ölçeği, ETE ve hayatta kalma olasılığı $P_{\text{survive}}$ |
+| **Test Çerçevesi** | **GoogleTest (v1.15.2) + CTest** — 27 birim & sınır testi (`UBSan` + CI `ASan/UBSan`) |
 
-> **English Summary:** A zero-dependency modern **C++20** tactical UAV mission-planning core (`uav_planner_core`) and CLI suite implementing **A\***, **Dijkstra**, and bounded-suboptimal **Weighted A\*** over 2D grids up to **500×500 (250,000 cells)** with `< 22 ms` average optimal planning time. Includes No-Fly Zones (NFZ), obstacle safety clearance inflation, superposed continuous radar/SAM threat fields (`Gaussian`, `Inverse-Square`, `Linear`), no-corner-cutting 8-way kinematics, multi-waypoint ISR routing, Supercover DDA Line-of-Sight path smoothing, **GoogleTest/CTest** verification, and pure-STL vector **SVG / JSON / ANSI** tactical rendering.
+> **English Summary:** A zero-dependency modern **C++20** tactical UAV mission-planning core (`uav_planner_core`), CLI, and simulation script suite implementing **A\***, **Dijkstra**, and bounded-suboptimal **Weighted A\*** over topographic 2D theaters up to **500×500 (250,000 cells)** with **`< 22 ms`** average optimal runtime. Models No-Fly Zones (NFZ), elevation ridges with operational ceiling cutoffs, obstacle safety buffers, **terrain-masked radar LOS shadowing**, superposed `Gaussian`/`Inverse-Square`/`Linear` SAM fields, no-corner-cutting 8-way kinematics, multi-waypoint ISR sorties, Supercover DDA trajectory smoothing, **GoogleTest/CTest** verification, and Ground Control Station (GCS) **SVG / JSON / ANSI** rendering.
 
 ---
 
-## Taktik Çıktı Vitrini (Motor Tarafından Üretilmiş Vektörel SVG)
+## Taktik Yer Kontrol İstasyonu (GCS) Çıktı Vitrini
 
-### 1. Dijkstra vs A* Arama Alanı Budaması (Birebir Aynı Optimal Maliyet, Çok Daha Az Düğüm)
+Aşağıdaki tüm vektörel `.svg` görseller sıfır harici grafik kütüphanesiyle doğrudan C++20 motoru ve `scripts/` analiz hattı tarafından üretilmiştir.
+
+### 1. Dağ Arkası Radar Gölgeleme (Terrain-Masked Stealth Sızma)
+
+Uzun menzilli `SAM-ALPHA` ve `SAM-BRAVO` bataryalarının görüş hattı (`[LOS]`), yüksek alp sırtları tarafından kesilerek taralı **radar gölge koridorları** oluşturur. A\* planlayıcısı bu kör noktaları otomatik keşfederek iki dağ sırtı arasından güvenli S-rotası çizer:
+
+![Terrain-Masked Stealth Infiltration](docs/assets/terrain_masked_stealth.svg)
+
+### 2. Çoklu Görev Profili Kıyaslaması (Agresif vs Dengeli vs Gizli / Stealth)
+
+Aynı topografik vadi üzerinde $\lambda \in \{0.0,\; 1.5,\; 8.0\}$ değerlerinin mesafe, uçuş süresi (`ETE`) ve hayatta kalma olasılığı (`P(SURVIVE): 0.7% → 100.0%`) üzerindeki etkisi:
+
+![Multi-Profile Pareto Overlay](docs/assets/pareto_risk_profiles.svg)
+
+### 3. Dijkstra vs A\* Arama Alanı Budaması (Birebir Aynı Optimal Maliyet $C^*$)
+
+Topografik *SAM Gauntlet* haritasında A\* (`Octile`), Dijkstra ile **birebir aynı optimal maliyeti** (`C* = 70.16`) garantilerken arama uzayının **%40.7'sini** budar (`755` vs `1,273` düğüm):
 
 ![Dijkstra vs A* Search Pruning](docs/assets/dijkstra_vs_astar.svg)
 
-### 2. SAM Gauntlet — Tehdit Isı Haritası, NFZ Tamponu ve LOS Yumuşatılmış Rota
+### 4. Çoklu Ara Noktalı (Multi-Waypoint) Alp Keşif (ISR) Görevi
 
-![SAM Gauntlet Optimal & Smoothed Route](docs/assets/sam_gauntlet_route.svg)
+Üç bacaklı görevde (`S → W1 → W2 → G`) vadi içi tırmanma maliyetleri, NFZ tamponları ve maskeli SAM kubbeleri etrafında yumuşatılmış sabit kanatlı İHA yörüngesi:
 
-### 3. Çoklu Ara Noktalı (Multi-Waypoint) İHA Keşif (ISR) Görevi
+![Multi-Waypoint Alpine ISR Sortie](docs/assets/multi_waypoint_isr.svg)
 
-![Multi-Waypoint ISR Sortie](docs/assets/multi_waypoint_isr.svg)
+### 5. Ampirik Pareto Hayatta Kalma Eğrisi ve `25x25 → 500x500` Big-O Performans Analizi
+
+![Empirical Telemetry and Big-O Analytics](docs/assets/performance_and_pareto_chart.svg)
 
 ---
 
@@ -37,12 +56,11 @@
 
 | Alan | Uygulanan Mimari & Teknikler |
 | :--- | :--- |
-| **C++20 STL & Performans** | `std::priority_queue` (özel strict-weak-ordering min-heap + lazy deletion), `std::unordered_map` / `std::unordered_set` (64-bit bit-paketleme + SplitMix64 `GridPosHash`), iç arama döngüsünde sıfır heap tahsisli `std::array<Neighbor, 8>` komşuluk üretici |
+| **C++20 STL & Performans** | `std::priority_queue` (strict-weak-ordering min-heap + lazy deletion), `std::unordered_map` / `std::unordered_set` (64-bit bit-paketleme + SplitMix64 `GridPosHash`), iç arama döngüsünde sıfır heap tahsisli `std::array<Neighbor, 8>` komşuluk üretici |
 | **Graf Algoritmaları** | **A\*** (`Octile`, `Euclidean`, `Manhattan`), **Dijkstra** ($h(n)=0$ referans optimallik doğrulaması), **Weighted A\*** ($w$-sınırlı alt-optimal hızlı yeniden planlama) |
-| **Tehdit & Görev Modelleme** | Uçuşa Yasak Bölge (NFZ dikdörtgen/daire), güvenlik tamponu şişirme (`inflate_obstacles`), 8-yönlü köşe kesme engeli (*no-corner-cutting*), süperpoze radar/SAM alanları (`Gaussian`, `InverseSquare`, `Linear`), görev profili risk ağırlığı ($\lambda$) |
-| **Trajectory Post-Processing** | Supercover DDA Line-of-Sight (LOS) ışın izleme ile köşe kesmeden ve tehdit eşiğini aşmadan merdiven kırılmalarını temizleyen `PathSmoother` + çoklu ara nokta `MissionPlanner` |
-| **OOP & SOLID Tasarımı** | `IPathPlanner` strateji arayüzü, `GridMap` / `CostModel` / `ThreatSource` / `MissionPlanner` ayrık sorumlulukları, sıfır üçüncü parti bağımlılıklı `uav_planner_core` statik kütüphanesi |
-| **CMake & Kalite Güvencesi** | Modern target-based `CMakeLists.txt`, `CMakePresets.json` (`debug`, `release`, `sanitize` ASan/UBSan), `GoogleTest` + `CTest` (26 birim testi), `.clang-format`, GitHub Actions CI |
+| **Gerçekçi Dünya & Tehdit Modeli** | Topografik dağ sırtları (`elevation_ridge`) & tepeler (`elevation_hill`), operasyonel irtifa tavanı NFZ'si, **DDA görüş hattı radar gölgeleme (`terrain_masked`)**, süperpoze `Gaussian`/`InverseSquare`/`Linear` radar alanları, köşe kesme engeli, fiziksel telemetri (`km`, `ETE`, $P_{\text{survive}}$) |
+| **Trajectory Post-Processing** | Supercover DDA Line-of-Sight ışın izleme ile merdiven kırılmalarını gideren `PathSmoother`, Quadratic Bezier dönüş yumuşatmalı GCS yörünge çizimi ve çoklu ara nokta `MissionPlanner` |
+| **CMake, Testler & Otomasyon** | Modern target-based `CMakeLists.txt`, `CMakePresets.json` (`debug`, `release`, `sanitize`), **GoogleTest + CTest** (27 birim testi), `scripts/` prosedürel senaryo/grafik/doğrulama betikleri ve GitHub Actions CI |
 
 ---
 
@@ -50,32 +68,22 @@
 
 Bir $u$ hücresinden komşu $v$ hücresine geçiş maliyeti:
 
-$$c(u, v) = d(u, v) \cdot \Big(c_{\text{base}}(v) + \lambda \cdot R(v)\Big)$$
+$$c(u, v) = d(u, v) \cdot \Big(c_{\text{base}}(v) + \lambda \cdot R_{\text{LOS}}(v)\Big), \qquad P_{\text{survive}} = \exp\!\left(-\alpha \sum_{(u,v)\in \pi} d(u,v)\,R_{\text{LOS}}(v)\right)$$
 
 - $d(u, v) \in \{1, \sqrt{2}\}$: Öklidyen adım mesafesi (4-yönlü veya 8-yönlü).
-- $c_{\text{base}}(v) \ge 1.0$: Temel arazi/uçuş maliyeti (`GridMap::set_base_cost` ile garanti edilir).
-- $R(v) = \sum_k T_k(v) \ge 0$: Tüm radar/SAM kaynaklarının $v$ hücresindeki süperpoze tehdit yoğunluğu.
-- $\lambda \ge 0$ (`risk_weight`): Görev profili katsayısı ($\lambda = 0$: en kısa yol, $\lambda \gg 1$: gizli/stealth kaçınma).
+- $c_{\text{base}}(v) \ge 1.0$: Temel uçuş + topografik tırmanma maliyeti (`GridMap` tarafından garanti edilir).
+- $R_{\text{LOS}}(v) = \sum_k \mathbb{I}_{\text{LOS}}(k, v)\, T_k(v) \ge 0$: Yalnızca dağ sırtları tarafından engellenmemiş tehdit kaynaklarının süperpoze yoğunluğu.
+- $\lambda \ge 0$ (`risk_weight`): Görev profili katsayısı ($\lambda = 0$: agresif en kısa yol, $\lambda \gg 1$: gizli/stealth kaçınma).
 
-$c(u,v) \ge d(u,v) \cdot c_{\min}$ daima sağlandığı için 8-yönlü haritada **Octile** ve **Euclidean**, 4-yönlü haritada **Manhattan** sezgisel fonksiyonları kesinlikle **admissible** ve **consistent (monotonic)** kalır. Bu sayede A\*, Dijkstra ile **birebir aynı global optimal maliyeti** bulmayı matematiksel olarak garantiler.
+$c(u,v) \ge d(u,v) \cdot c_{\min}$ daima korunduğu için 8-yönlü haritada **Octile** ve **Euclidean**, 4-yönlü haritada **Manhattan** sezgisel fonksiyonları kesinlikle **admissible** ve **consistent** kalır; A\* global optimal maliyeti matematiksel olarak garantiler.
 
-> Ayrıntılı ispatlar ve mülakat odaklı veri yapısı karşılaştırmaları için: [docs/COMPLEXITY_AND_ALGORITHMS.md](docs/COMPLEXITY_AND_ALGORITHMS.md) ve [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+> Detaylı Big-O ispatları ve mülakat veri yapısı notları: [docs/COMPLEXITY_AND_ALGORITHMS.md](docs/COMPLEXITY_AND_ALGORITHMS.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
 ---
 
 ## Gerçek Ölçüm Sonuçları (Release `-O3`, Apple Silicon)
 
-### 1. Risk Ağırlığı ($\lambda$) Pareto Analizi — `01_corridor_radar.scenario`
-
-Merkezdeki `SAM-ALPHA` radarının doğrudan geçiş hattını kestiği koridorda $\lambda$ artışının mesafe ve radar maruziyeti üzerindeki etkisi:
-
-| Risk Ağırlığı ($\lambda$) | Toplam Maliyet | Mesafe | Kümülatif Risk | Tepe Hücre Riski | Yorum |
-| :---: | :---: | :---: | :---: | :---: | :--- |
-| `0.00` | `33.00` | `33.00` | `46.70` | `6.00` | En kısa düz hat — radar merkezinden geçer |
-| `1.00` | `42.94` | `40.21` | `2.73` | `0.39` | Radar çekirdeğinden kaçınan dengeli rota |
-| `3.00` – `15.00` | `46.94` – `68.21` | `41.63` | **`1.77`** | **`0.39`** | **%96.2 daha az radar maruziyeti**, yalnızca +%26 mesafe |
-
-### 2. Çok Ölçekli Big-O Ölçeklenme Benchmark'ı ($O(|V|\log |V|)$, 8-Yönlü Taktik Grid, Çoklu Çalıştırma Ortalaması)
+### Çok Ölçekli Big-O Ölçeklenme Benchmark'ı ($O(|V|\log |V|)$, 8-Yönlü Taktik Grid, Çoklu Çalıştırma Ortalaması)
 
 | Harita Boyutu ($\|V\|$) | Dijkstra Genişletilen | Dijkstra Ort. Süre | A\* (Octile) Genişletilen | A\* Ort. Süre | Düğüm Tasarrufu | Weighted A\* ($w=1.5$) | WA\* $C/C^*$ |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -87,53 +95,50 @@ Merkezdeki `SAM-ALPHA` radarının doğrudan geçiş hattını kestiği koridord
 
 ---
 
-## Kurulum ve Çalıştırma
-
-### Ön Koşullar
-- C++20 uyumlu derleyici (`Clang 15+`, `GCC 11+` veya `MSVC 19.30+`)
-- `CMake 3.20+` ve `Ninja` (veya `Make`)
+## Kurulum, CLI ve Otomasyon Betikleri
 
 ### Derleme ve Testler (CMake Presets ile)
 
 ```bash
-# 1. Release yapılandırmasını derle ve tüm GoogleTest/CTest testlerini çalıştır
 cmake --preset release
 cmake --build --preset release
 ctest --preset release --output-on-failure
-
-# 2. Bellek ve Undefined Behavior doğrulaması (ASan + UBSan)
-cmake --preset sanitize
-cmake --build --preset sanitize
-ctest --preset sanitize --output-on-failure
 ```
 
-*(Ninja kurulu değilse standart CMake ile: `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build && ctest --test-dir build --output-on-failure`)*
+### Otomasyon ve Simülasyon Betikleri (`scripts/`)
 
-### CLI Kullanım Örnekleri
+| Betik | Görev |
+| :--- | :--- |
+| `scripts/render_mission_showcase.sh` | Release motorunu derler, tüm taktik GCS `.svg` haritalarını ve Pareto/Big-O grafiğini üretir, XML doğrulamasını yapar |
+| `scripts/generate_realistic_scenarios.py` | Verilen tohum (`--seed`), boyut, dağ sırtı ve maskeli radar sayısıyla prosedürel gerçekçi `.scenario` haritaları üretir |
+| `scripts/analyze_mission_telemetry.py` | C++ motorundan JSON telemetri & benchmark verisi toplayarak `performance_and_pareto_chart.svg` grafiğini oluşturur |
+| `scripts/run_full_verification.sh` | `Release`, `Debug` ve `UBSan + -Werror` derlemeleri + tüm CTest testleri + tüm senaryo smoke testlerini tek komutta koşturur |
+
+### Örnek Komutlar
 
 ```bash
-# Varsayılan demo senaryosunu ANSI renkli terminal haritasıyla çalıştır
-./build/release/uav_planner_cli --smooth
+# 1. Tüm taktik SVG vitrin görsellerini ve Pareto/Big-O grafiğini tek komutla yenile
+./scripts/render_mission_showcase.sh
 
-# SAM Gauntlet senaryosunda Dijkstra vs A* vs Weighted A* kıyasla ve SVG üret
+# 2. Yeni bir prosedürel dağlık senaryo üret ve GCS SVG haritasını çıkar
+python3 scripts/generate_realistic_scenarios.py \
+  --seed 77 --width 64 --height 36 --ridges 3 --threats 5 --waypoints 1 \
+  --name "Anatolian Ridge ISR Mission" --output outputs/custom_mission.scenario
+
 ./build/release/uav_planner_cli \
-  --scenario scenarios/02_sam_gauntlet.scenario \
-  --smooth --compare \
-  --export-svg outputs/sam_gauntlet.svg \
-  --export-compare-svg outputs/dijkstra_vs_astar.svg \
-  --export-json outputs/sam_gauntlet.json
+  --scenario outputs/custom_mission.scenario --smooth \
+  --export-svg outputs/custom_mission.svg --export-json outputs/custom_mission.json
 
-# Radar koridorunda risk ağırlığı Pareto taraması yap
+# 3. Çoklu risk profili (Fast / Balanced / Stealth) Pareto katman SVG'si üret
 ./build/release/uav_planner_cli \
   --scenario scenarios/01_corridor_radar.scenario \
-  --risk-sweep 0,1,3,6,15
+  --risk-sweep 0.0,1.5,8.0 --export-pareto-svg outputs/pareto_overlay.svg
 
-# Çoklu ara noktalı (Multi-Waypoint) ISR görevini planla
-./build/release/uav_planner_cli \
-  --scenario scenarios/03_multi_waypoint.scenario --smooth
-
-# 25x25 -> 500x500 Big-O performans benchmark'ını çalıştır
+# 4. 25x25 -> 500x500 Big-O performans benchmark'ı
 ./build/release/uav_planner_cli --benchmark
+
+# 5. Tam kalite kapısı (Release + Debug + UBSan + -Werror + senaryo smoke testleri)
+./scripts/run_full_verification.sh
 ```
 
 ---
@@ -144,13 +149,14 @@ ctest --preset sanitize --output-on-failure
 ├── CMakeLists.txt                     # Modern target-based CMake (C++20, warnings, CTest)
 ├── CMakePresets.json                  # debug / release / sanitize (ASan+UBSan)
 ├── include/uav_planner/
-│   ├── core/                          # GridPos, Cell, ThreatSource, GridMap, CostModel
+│   ├── core/                          # GridPos, Cell, ThreatSource, GridMap, CostModel, FlightTelemetry
 │   ├── algorithms/                    # Heuristics, IPathPlanner, AStar, Dijkstra, PathSmoother, MissionPlanner
 │   └── io/                            # ScenarioLoader, TerminalVisualizer, SvgExporter, JsonExporter
 ├── src/                               # Kütüphane implementasyonları + uav_planner_cli (main.cpp)
-├── scenarios/                         # 4 adet hazır taktik görev senaryosu (.scenario)
-├── tests/                             # 26 adet GoogleTest birim & sınır testi
-└── docs/                              # Mimari, Big-O analizi ve üretilmiş SVG görselleri
+├── scenarios/                         # 5 adet gerçekçi taktik görev senaryosu (.scenario)
+├── scripts/                           # Prosedürel senaryo, GCS SVG vitrin, telemetri grafik & doğrulama betikleri
+├── tests/                             # 27 adet GoogleTest birim & sınır testi
+└── docs/                              # Mimari, Big-O analizi ve üretilmiş GCS SVG görselleri
 ```
 
 ---
