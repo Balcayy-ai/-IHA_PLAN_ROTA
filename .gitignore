@@ -1,0 +1,26 @@
+# Build outputs
+build/
+out/
+cmake-build-*/
+
+# Generated runtime artifacts (keep committed docs/assets/*.svg)
+outputs/
+*.log
+
+# Compiled binaries & libraries
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dylib
+*.dll
+*.exe
+
+# IDE & Editor files
+.vscode/
+.idea/
+.cache/
+compile_commands.json
+.DS_Store
+Thumbs.db
