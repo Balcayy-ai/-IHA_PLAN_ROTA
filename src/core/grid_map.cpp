@@ -48,6 +48,13 @@ double GridMap::threat_at(GridPos pos) const noexcept {
   return cells_[index(pos)].threat_intensity;
 }
 
+double GridMap::elevation_at(GridPos pos) const noexcept {
+  if (!is_in_bounds(pos)) {
+    return 0.0;
+  }
+  return cells_[index(pos)].elevation_m;
+}
+
 void GridMap::set_no_fly(GridPos pos) {
   if (is_in_bounds(pos)) {
     cells_[index(pos)].type = CellType::NoFlyZone;
@@ -101,6 +108,157 @@ void GridMap::add_no_fly_circle(GridPos center, double radius) {
       }
     }
   }
+}
+
+void GridMap::add_elevation_hill(GridPos center,
+                                 double radius,
+                                 double peak_elevation_m,
+                                 double climb_cost_factor,
+                                 double ceiling_nfz_m) {
+  if (!std::isfinite(radius) || radius <= 0.0) {
+    throw std::invalid_argument("Elevation hill radius must be finite and positive.");
+  }
+  if (!std::isfinite(peak_elevation_m) || peak_elevation_m < 0.0) {
+    throw std::invalid_argument("peak_elevation_m must be finite and non-negative.");
+  }
+  if (!std::isfinite(climb_cost_factor) || climb_cost_factor < 0.0) {
+    throw std::invalid_argument("climb_cost_factor must be finite and non-negative.");
+  }
+
+  const int r_ceil = static_cast<int>(std::ceil(radius * 1.4));
+  const int x_min = std::max(0, center.x - r_ceil);
+  const int x_max = std::min(width_ - 1, center.x + r_ceil);
+  const int y_min = std::max(0, center.y - r_ceil);
+  const int y_max = std::min(height_ - 1, center.y + r_ceil);
+  const double sigma = radius / 2.2;
+  const double two_sigma_sq = 2.0 * sigma * sigma;
+
+  for (int y = y_min; y <= y_max; ++y) {
+    const double dy = static_cast<double>(y - center.y);
+    for (int x = x_min; x <= x_max; ++x) {
+      const double dx = static_cast<double>(x - center.x);
+      const double dist_sq = dx * dx + dy * dy;
+      const double delta_elev = peak_elevation_m * std::exp(-dist_sq / two_sigma_sq);
+      if (delta_elev < 1.0) {
+        continue;
+      }
+      Cell& cell = cells_[index({x, y})];
+      cell.elevation_m += delta_elev;
+      if (cell.elevation_m > max_elevation_) {
+        max_elevation_ = cell.elevation_m;
+      }
+      if (climb_cost_factor > 0.0) {
+        cell.base_cost += climb_cost_factor * (delta_elev / 1000.0);
+      }
+      if (ceiling_nfz_m > 0.0 && cell.elevation_m >= ceiling_nfz_m) {
+        cell.type = CellType::NoFlyZone;
+      }
+    }
+  }
+}
+
+void GridMap::add_elevation_ridge(GridPos p1,
+                                  GridPos p2,
+                                  double width,
+                                  double peak_elevation_m,
+                                  double climb_cost_factor,
+                                  double ceiling_nfz_m) {
+  if (!std::isfinite(width) || width <= 0.0) {
+    throw std::invalid_argument("Elevation ridge width must be finite and positive.");
+  }
+  if (!std::isfinite(peak_elevation_m) || peak_elevation_m < 0.0) {
+    throw std::invalid_argument("peak_elevation_m must be finite and non-negative.");
+  }
+  if (!std::isfinite(climb_cost_factor) || climb_cost_factor < 0.0) {
+    throw std::invalid_argument("climb_cost_factor must be finite and non-negative.");
+  }
+
+  const int pad = static_cast<int>(std::ceil(width * 2.2));
+  const int x_min = std::max(0, std::min(p1.x, p2.x) - pad);
+  const int x_max = std::min(width_ - 1, std::max(p1.x, p2.x) + pad);
+  const int y_min = std::max(0, std::min(p1.y, p2.y) - pad);
+  const int y_max = std::min(height_ - 1, std::max(p1.y, p2.y) + pad);
+
+  const double vx = static_cast<double>(p2.x - p1.x);
+  const double vy = static_cast<double>(p2.y - p1.y);
+  const double len_sq = vx * vx + vy * vy;
+  const double sigma = width / 1.8;
+  const double two_sigma_sq = 2.0 * sigma * sigma;
+
+  for (int y = y_min; y <= y_max; ++y) {
+    for (int x = x_min; x <= x_max; ++x) {
+      const double wx = static_cast<double>(x - p1.x);
+      const double wy = static_cast<double>(y - p1.y);
+      double proj = 0.0;
+      if (len_sq > 1e-9) {
+        proj = std::clamp((wx * vx + wy * vy) / len_sq, 0.0, 1.0);
+      }
+      const double closest_x = static_cast<double>(p1.x) + proj * vx;
+      const double closest_y = static_cast<double>(p1.y) + proj * vy;
+      const double dx = static_cast<double>(x) - closest_x;
+      const double dy = static_cast<double>(y) - closest_y;
+      const double dist_sq = dx * dx + dy * dy;
+
+      const double delta_elev = peak_elevation_m * std::exp(-dist_sq / two_sigma_sq);
+      if (delta_elev < 1.0) {
+        continue;
+      }
+      Cell& cell = cells_[index({x, y})];
+      cell.elevation_m += delta_elev;
+      if (cell.elevation_m > max_elevation_) {
+        max_elevation_ = cell.elevation_m;
+      }
+      if (climb_cost_factor > 0.0) {
+        cell.base_cost += climb_cost_factor * (delta_elev / 1000.0);
+      }
+      if (ceiling_nfz_m > 0.0 && cell.elevation_m >= ceiling_nfz_m) {
+        cell.type = CellType::NoFlyZone;
+      }
+    }
+  }
+}
+
+bool GridMap::has_radar_line_of_sight(GridPos emitter, GridPos target) const noexcept {
+  if (!is_in_bounds(emitter) || !is_in_bounds(target)) {
+    return false;
+  }
+  if (emitter == target) {
+    return true;
+  }
+
+  const int dx = target.x - emitter.x;
+  const int dy = target.y - emitter.y;
+  const int step_x = (dx > 0) ? 1 : (dx < 0 ? -1 : 0);
+  const int step_y = (dy > 0) ? 1 : (dy < 0 ? -1 : 0);
+
+  constexpr double kInf = std::numeric_limits<double>::infinity();
+  const double t_delta_x = (dx != 0) ? (1.0 / std::abs(static_cast<double>(dx))) : kInf;
+  const double t_delta_y = (dy != 0) ? (1.0 / std::abs(static_cast<double>(dy))) : kInf;
+  double t_max_x = (dx != 0) ? (0.5 * t_delta_x) : kInf;
+  double t_max_y = (dy != 0) ? (0.5 * t_delta_y) : kInf;
+
+  int x = emitter.x;
+  int y = emitter.y;
+  const int max_steps = std::abs(dx) + std::abs(dy) + 2;
+
+  for (int iter = 0; iter < max_steps && (x != target.x || y != target.y); ++iter) {
+    if ((x != emitter.x || y != emitter.y) && cells_[index({x, y})].type == CellType::NoFlyZone) {
+      return false;
+    }
+    if (std::abs(t_max_x - t_max_y) <= 1e-9) {
+      x += step_x;
+      y += step_y;
+      t_max_x += t_delta_x;
+      t_max_y += t_delta_y;
+    } else if (t_max_x < t_max_y) {
+      x += step_x;
+      t_max_x += t_delta_x;
+    } else {
+      y += step_y;
+      t_max_y += t_delta_y;
+    }
+  }
+  return true;
 }
 
 void GridMap::set_base_cost(GridPos pos, double cost) {
@@ -171,6 +329,9 @@ void GridMap::add_threat(ThreatSource threat) {
     for (int x = x_min; x <= x_max; ++x) {
       const double contribution = threat.evaluate_at({x, y});
       if (contribution > 0.0) {
+        if (threat.terrain_masked && !has_radar_line_of_sight(threat.center, {x, y})) {
+          continue;
+        }
         Cell& cell = cells_[index({x, y})];
         cell.threat_intensity += contribution;
         if (cell.threat_intensity > max_threat_) {

@@ -23,6 +23,23 @@ struct CircleSpec {
   double radius{0.0};
 };
 
+struct HillSpec {
+  GridPos center{0, 0};
+  double radius{0.0};
+  double peak_m{0.0};
+  double climb_cost{0.0};
+  double ceiling_nfz_m{0.0};
+};
+
+struct RidgeSpec {
+  GridPos p1{0, 0};
+  GridPos p2{0, 0};
+  double width{0.0};
+  double peak_m{0.0};
+  double climb_cost{0.0};
+  double ceiling_nfz_m{0.0};
+};
+
 std::string trim(std::string_view view) {
   const std::size_t first = view.find_first_not_of(" \t\r\n");
   if (first == std::string_view::npos) {
@@ -57,9 +74,12 @@ MissionScenario ScenarioLoader::load_from_string(std::string_view content) {
   std::vector<GridPos> intermediate_waypoints;
   std::vector<RectSpec> nfz_rects;
   std::vector<CircleSpec> nfz_circles;
+  std::vector<HillSpec> elevation_hills;
+  std::vector<RidgeSpec> elevation_ridges;
   std::vector<ThreatSource> threats;
   int clearance = 0;
   double default_risk_weight = 3.0;
+  FlightProfile flight_profile{};
 
   while (std::getline(stream, raw_line)) {
     ++line_no;
@@ -101,6 +121,47 @@ MissionScenario ScenarioLoader::load_from_string(std::string_view content) {
         throw std::runtime_error("Line " + std::to_string(line_no) +
                                  ": invalid 'risk_weight <value>' directive.");
       }
+    } else if (keyword == "cell_size_m") {
+      if (!(tokens >> flight_profile.cell_size_m) || flight_profile.cell_size_m <= 0.0) {
+        throw std::runtime_error("Line " + std::to_string(line_no) +
+                                 ": invalid 'cell_size_m <meters>' directive.");
+      }
+    } else if (keyword == "cruise_speed_mps") {
+      if (!(tokens >> flight_profile.cruise_speed_mps) || flight_profile.cruise_speed_mps <= 0.0) {
+        throw std::runtime_error("Line " + std::to_string(line_no) +
+                                 ": invalid 'cruise_speed_mps <mps>' directive.");
+      }
+    } else if (keyword == "survival_alpha") {
+      if (!(tokens >> flight_profile.survival_alpha) || flight_profile.survival_alpha < 0.0) {
+        throw std::runtime_error("Line " + std::to_string(line_no) +
+                                 ": invalid 'survival_alpha <val>' directive.");
+      }
+    } else if (keyword == "elevation_hill") {
+      HillSpec hill;
+      if (!(tokens >> hill.center.x >> hill.center.y >> hill.radius >> hill.peak_m) ||
+          hill.radius <= 0.0 || hill.peak_m < 0.0) {
+        throw std::runtime_error(
+            "Line " + std::to_string(line_no) +
+            ": invalid 'elevation_hill <cx> <cy> <radius> <peak_m> [climb_cost] [ceiling_nfz_m]'.");
+      }
+      if (tokens >> hill.climb_cost) {
+        tokens >> hill.ceiling_nfz_m;
+      }
+      elevation_hills.push_back(hill);
+    } else if (keyword == "elevation_ridge") {
+      RidgeSpec ridge;
+      if (!(tokens >> ridge.p1.x >> ridge.p1.y >> ridge.p2.x >> ridge.p2.y >> ridge.width >>
+            ridge.peak_m) ||
+          ridge.width <= 0.0 || ridge.peak_m < 0.0) {
+        throw std::runtime_error(
+            "Line " + std::to_string(line_no) +
+            ": invalid 'elevation_ridge <x1> <y1> <x2> <y2> <width> <peak_m> [climb_cost] "
+            "[ceiling_nfz_m]'.");
+      }
+      if (tokens >> ridge.climb_cost) {
+        tokens >> ridge.ceiling_nfz_m;
+      }
+      elevation_ridges.push_back(ridge);
     } else if (keyword == "start") {
       int x = 0;
       int y = 0;
@@ -155,6 +216,17 @@ MissionScenario ScenarioLoader::load_from_string(std::string_view content) {
         }
         src.falloff = *parsed;
       }
+      std::string mask_str;
+      if (tokens >> mask_str) {
+        if (mask_str == "masked" || mask_str == "los" || mask_str == "true") {
+          src.terrain_masked = true;
+        } else if (mask_str == "unmasked" || mask_str == "false") {
+          src.terrain_masked = false;
+        } else {
+          throw std::runtime_error("Line " + std::to_string(line_no) +
+                                   ": unknown threat mask mode '" + mask_str + "'.");
+        }
+      }
       threats.push_back(std::move(src));
     } else {
       throw std::runtime_error("Line " + std::to_string(line_no) + ": unknown directive '" +
@@ -173,6 +245,14 @@ MissionScenario ScenarioLoader::load_from_string(std::string_view content) {
   }
 
   GridMap map(map_size->x, map_size->y);
+  for (const auto& hill : elevation_hills) {
+    map.add_elevation_hill(hill.center, hill.radius, hill.peak_m, hill.climb_cost,
+                           hill.ceiling_nfz_m);
+  }
+  for (const auto& ridge : elevation_ridges) {
+    map.add_elevation_ridge(ridge.p1, ridge.p2, ridge.width, ridge.peak_m, ridge.climb_cost,
+                            ridge.ceiling_nfz_m);
+  }
   for (const auto& rect : nfz_rects) {
     map.add_no_fly_rect(rect.x_min, rect.y_min, rect.x_max, rect.y_max);
   }
@@ -201,6 +281,7 @@ MissionScenario ScenarioLoader::load_from_string(std::string_view content) {
       std::move(waypoints),
       clearance,
       default_risk_weight,
+      flight_profile,
   };
 }
 

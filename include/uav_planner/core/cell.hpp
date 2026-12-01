@@ -14,6 +14,7 @@ struct Cell {
   CellType type{CellType::Free};
   double base_cost{1.0};
   double threat_intensity{0.0};
+  double elevation_m{0.0};
 
   [[nodiscard]] constexpr bool is_passable() const noexcept {
     return type == CellType::Free;

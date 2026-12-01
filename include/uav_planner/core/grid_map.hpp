@@ -36,13 +36,35 @@ class GridMap {
   [[nodiscard]] bool is_passable(GridPos pos) const noexcept;
   [[nodiscard]] double base_cost_at(GridPos pos) const noexcept;
   [[nodiscard]] double threat_at(GridPos pos) const noexcept;
+  [[nodiscard]] double elevation_at(GridPos pos) const noexcept;
   [[nodiscard]] double min_base_cost() const noexcept { return min_base_cost_; }
   [[nodiscard]] double max_threat() const noexcept { return max_threat_; }
+  [[nodiscard]] double max_elevation() const noexcept { return max_elevation_; }
 
   void set_no_fly(GridPos pos);
   void set_free(GridPos pos);
   void add_no_fly_rect(int x_min, int y_min, int x_max, int y_max);
   void add_no_fly_circle(GridPos center, double radius);
+
+  /// Adds a smooth Gaussian topographic hill/peak. Optionally increases base traversal cost
+  /// for climb energy (preserving base_cost >= 1.0) and marks peaks >= ceiling_nfz_m as NFZ.
+  void add_elevation_hill(GridPos center,
+                          double radius,
+                          double peak_elevation_m,
+                          double climb_cost_factor = 0.0,
+                          double ceiling_nfz_m = 0.0);
+
+  /// Adds a continuous topographic mountain ridge along segment p1 -> p2.
+  void add_elevation_ridge(GridPos p1,
+                           GridPos p2,
+                           double width,
+                           double peak_elevation_m,
+                           double climb_cost_factor = 0.0,
+                           double ceiling_nfz_m = 0.0);
+
+  /// Checks whether radar line-of-sight from `emitter` to `target` is unobstructed by
+  /// NoFlyZone terrain ridges (used for realistic radar terrain-masking shadows).
+  [[nodiscard]] bool has_radar_line_of_sight(GridPos emitter, GridPos target) const noexcept;
 
   /// Sets base terrain traversal multiplier for a cell. Must be >= 1.0 to preserve
   /// heuristic admissibility.
@@ -81,6 +103,7 @@ class GridMap {
   int height_{0};
   double min_base_cost_{1.0};
   double max_threat_{0.0};
+  double max_elevation_{0.0};
   std::vector<Cell> cells_;
   std::vector<ThreatSource> threats_;
 };

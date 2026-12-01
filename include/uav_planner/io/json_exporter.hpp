@@ -5,6 +5,8 @@
 
 #include "uav_planner/algorithms/mission_planner.hpp"
 #include "uav_planner/algorithms/plan_types.hpp"
+#include "uav_planner/core/flight_telemetry.hpp"
+#include "uav_planner/core/grid_map.hpp"
 
 namespace uav_planner {
 
@@ -14,13 +16,15 @@ class JsonExporter {
   [[nodiscard]] static std::string to_json(std::string_view scenario_name,
                                            const MissionResult& mission,
                                            double risk_weight,
-                                           MovementModel movement);
+                                           MovementModel movement,
+                                           const FlightTelemetry* telemetry = nullptr);
 
   [[nodiscard]] static bool write_to_file(const std::string& path,
                                           std::string_view scenario_name,
                                           const MissionResult& mission,
                                           double risk_weight,
-                                          MovementModel movement);
+                                          MovementModel movement,
+                                          const FlightTelemetry* telemetry = nullptr);
 };
 
 }  // namespace uav_planner

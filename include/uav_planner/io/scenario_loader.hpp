@@ -4,6 +4,7 @@
 #include <string_view>
 #include <vector>
 
+#include "uav_planner/core/flight_telemetry.hpp"
 #include "uav_planner/core/grid_map.hpp"
 #include "uav_planner/core/grid_pos.hpp"
 
@@ -16,6 +17,7 @@ struct MissionScenario {
   std::vector<GridPos> waypoints;  ///< waypoints.front() = start, waypoints.back() = goal
   int obstacle_clearance{0};
   double default_risk_weight{3.0};
+  FlightProfile flight_profile{};
 };
 
 /// Parses human-readable `.scenario` files describing 2D tactical airspaces,

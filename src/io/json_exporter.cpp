@@ -54,7 +54,8 @@ void write_pos_array(std::ostringstream& out, const std::vector<GridPos>& pts) {
 std::string JsonExporter::to_json(std::string_view scenario_name,
                                   const MissionResult& mission,
                                   double risk_weight,
-                                  MovementModel movement) {
+                                  MovementModel movement,
+                                  const FlightTelemetry* telemetry) {
   std::ostringstream out;
   out << std::fixed << std::setprecision(4);
   out << "{\n";
@@ -70,6 +71,17 @@ std::string JsonExporter::to_json(std::string_view scenario_name,
   out << "    \"cumulative_risk\": " << mission.cumulative_risk << ",\n";
   out << "    \"max_cell_risk\": " << mission.max_cell_risk << "\n";
   out << "  },\n";
+  if (telemetry != nullptr) {
+    out << "  \"telemetry\": {\n";
+    out << "    \"distance_km\": " << telemetry->distance_km << ",\n";
+    out << "    \"smoothed_distance_km\": " << telemetry->smoothed_distance_km << ",\n";
+    out << "    \"flight_time_sec\": " << telemetry->flight_time_sec << ",\n";
+    out << "    \"ete\": \"" << telemetry->format_ete() << "\",\n";
+    out << "    \"survival_probability_pct\": " << telemetry->survival_probability_pct << ",\n";
+    out << "    \"exposed_path_pct\": " << telemetry->exposed_path_pct << ",\n";
+    out << "    \"max_elevation_m\": " << telemetry->max_elevation_m << "\n";
+    out << "  },\n";
+  }
   out << "  \"metrics\": {\n";
   out << "    \"nodes_expanded\": " << mission.total_metrics.nodes_expanded << ",\n";
   out << "    \"nodes_generated\": " << mission.total_metrics.nodes_generated << ",\n";
@@ -93,7 +105,8 @@ bool JsonExporter::write_to_file(const std::string& path,
                                  std::string_view scenario_name,
                                  const MissionResult& mission,
                                  double risk_weight,
-                                 MovementModel movement) {
+                                 MovementModel movement,
+                                 const FlightTelemetry* telemetry) {
   const std::filesystem::path fs_path(path);
   if (fs_path.has_parent_path()) {
     std::error_code ec;
@@ -103,7 +116,7 @@ bool JsonExporter::write_to_file(const std::string& path,
   if (!file.is_open()) {
     return false;
   }
-  file << to_json(scenario_name, mission, risk_weight, movement);
+  file << to_json(scenario_name, mission, risk_weight, movement, telemetry);
   return file.good();
 }
 

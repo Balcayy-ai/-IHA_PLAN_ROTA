@@ -153,5 +153,27 @@ TEST(CostModelTest, EnforcesAdmissibilityInvariantsAndComputesCompositeCost) {
   EXPECT_GE(model.min_unit_cost(map), 1.0);
 }
 
+TEST(GridMapTest, ElevationRidgesCreateCeilingNfzAndCastTerrainMaskedRadarShadows) {
+  // Given a 24x16 tactical map with a mountain ridge exceeding the 2000 m ceiling
+  GridMap map(24, 16);
+  map.add_elevation_ridge({12, 4}, {12, 12}, 2.0, 2500.0, 0.25, 2000.0);
+
+  // Then ridge spine cells become impassable NoFlyZone and base_cost stays >= 1.0
+  EXPECT_GT(map.max_elevation(), 2000.0);
+  EXPECT_EQ(map.at({12, 8}).type, CellType::NoFlyZone);
+  EXPECT_GE(map.min_base_cost(), 1.0);
+  EXPECT_GT(map.base_cost_at({10, 8}), 1.0);
+
+  // When placing a terrain-masked radar on the west side of the ridge
+  map.add_threat(ThreatSource{"SAM-LOS", {8, 8}, 10.0, 5.0, ThreatFalloff::Gaussian, true});
+
+  // Then cells on the illuminated west side receive threat, while cells directly behind the ridge
+  // sit in a genuine radar shadow (0.0 threat despite being within nominal radius)
+  EXPECT_GT(map.threat_at({9, 8}), 2.0);
+  EXPECT_DOUBLE_EQ(map.threat_at({16, 8}), 0.0);
+  EXPECT_FALSE(map.has_radar_line_of_sight({8, 8}, {16, 8}));
+  EXPECT_TRUE(map.has_radar_line_of_sight({8, 8}, {9, 8}));
+}
+
 }  // namespace
 }  // namespace uav_planner

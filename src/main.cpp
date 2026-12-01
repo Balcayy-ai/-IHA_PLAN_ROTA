@@ -13,6 +13,8 @@
 #include "uav_planner/algorithms/astar_planner.hpp"
 #include "uav_planner/algorithms/dijkstra_planner.hpp"
 #include "uav_planner/algorithms/mission_planner.hpp"
+#include "uav_planner/algorithms/path_smoother.hpp"
+#include "uav_planner/core/flight_telemetry.hpp"
 #include "uav_planner/core/grid_map.hpp"
 #include "uav_planner/io/json_exporter.hpp"
 #include "uav_planner/io/scenario_loader.hpp"
@@ -40,6 +42,7 @@ struct CliOptions {
   std::vector<double> risk_sweep;
   std::string export_svg;
   std::string export_compare_svg;
+  std::string export_pareto_svg;
   std::string export_json;
   bool show_help{false};
   bool show_version{false};
@@ -63,8 +66,9 @@ void print_help(std::ostream& os) {
      << "  --compare                    Run Dijkstra vs A* vs Weighted A* comparison table\n"
      << "  --risk-sweep <w1,w2,...>     Run Pareto distance-vs-risk sweep over risk weights\n"
      << "  --benchmark                  Run multi-scale Big-O benchmark (25x25 to 500x500)\n"
-     << "  --export-svg <file>          Export dark-tactical vector SVG map\n"
+     << "  --export-svg <file>          Export tactical GCS vector SVG map\n"
      << "  --export-compare-svg <file>  Export side-by-side Dijkstra vs A* comparison SVG\n"
+     << "  --export-pareto-svg <file>   Export 3-profile (Fast/Balanced/Stealth) overlay SVG\n"
      << "  --export-json <file>         Export mission plan & telemetry as JSON\n"
      << "  --version                    Show engine version\n"
      << "  -h, --help                   Show this help message\n";
@@ -135,6 +139,8 @@ CliOptions parse_args(int argc, char* argv[]) {
       opts.export_svg = require_value(i, arg);
     } else if (arg == "--export-compare-svg") {
       opts.export_compare_svg = require_value(i, arg);
+    } else if (arg == "--export-pareto-svg") {
+      opts.export_pareto_svg = require_value(i, arg);
     } else if (arg == "--export-json") {
       opts.export_json = require_value(i, arg);
     } else {
@@ -325,6 +331,17 @@ int main(int argc, char* argv[]) {
     std::cout << '\n'
               << TerminalVisualizer::render_mission_summary(mission, effective_risk, opts.movement);
 
+    const FlightTelemetry telemetry = FlightTelemetry::compute(
+        scenario.map, mission.stitched_path, mission.geometric_distance, mission.smoothed_distance,
+        mission.cumulative_risk, scenario.flight_profile);
+    if (mission.found()) {
+      std::cout << std::fixed << std::setprecision(2)
+                << "  Flight Telemetry : " << telemetry.smoothed_distance_km << " km | ETE "
+                << telemetry.format_ete() << " | P(survive) " << std::setprecision(1)
+                << telemetry.survival_probability_pct << "% | Exposed "
+                << telemetry.exposed_path_pct << "%\n";
+    }
+
     if (opts.compare && scenario.waypoints.size() >= 2) {
       const auto comparison = MissionPlanner::compare_algorithms(
           scenario.map, scenario.waypoints.front(), scenario.waypoints.back(), cfg);
@@ -343,6 +360,7 @@ int main(int argc, char* argv[]) {
       svg_opts.title = scenario.name;
       svg_opts.show_explored = opts.show_explored;
       svg_opts.cell_px = (scenario.map.width() > 90) ? 8 : 18;
+      svg_opts.flight_profile = scenario.flight_profile;
       if (!SvgExporter::write_to_file(opts.export_svg, scenario.map, mission, svg_opts)) {
         throw std::runtime_error("Failed to write SVG to: " + opts.export_svg);
       }
@@ -361,19 +379,53 @@ int main(int argc, char* argv[]) {
       const PlanResult a_res =
           astar.plan(scenario.map, scenario.waypoints.front(), scenario.waypoints.back(), cmp_cfg);
 
-      const int cell_px = (scenario.map.width() > 90) ? 6 : 14;
+      const int cell_px = (scenario.map.width() > 90) ? 8 : 14;
       if (!SvgExporter::write_comparison_to_file(
               opts.export_compare_svg, scenario.map, d_res, a_res, scenario.waypoints.front(),
               scenario.waypoints.back(), scenario.name + " — Dijkstra vs A* Search Pruning",
-              cell_px)) {
+              cell_px, scenario.flight_profile)) {
         throw std::runtime_error("Failed to write comparison SVG to: " + opts.export_compare_svg);
       }
       std::cout << "Exported Comparison SVG -> " << opts.export_compare_svg << '\n';
     }
 
+    if (!opts.export_pareto_svg.empty() && scenario.waypoints.size() >= 2) {
+      const AStarPlanner astar;
+      const std::vector<double> weights =
+          opts.risk_sweep.size() >= 3 ? opts.risk_sweep : std::vector<double>{0.0, 2.0, 10.0};
+      const std::vector<std::string> labels{"Aggressive / Direct", "Balanced Mission",
+                                            "Stealth / Low-Observable"};
+      const std::vector<std::string> colors{"#f87171", "#fbbf24", "#34d399"};
+      const std::vector<bool> dashed{true, false, false};
+
+      std::vector<ParetoOverlayItem> overlays;
+      const std::size_t count = std::min<std::size_t>(weights.size(), 3U);
+      for (std::size_t idx = 0; idx < count; ++idx) {
+        PlanConfig pcfg = cfg;
+        pcfg.risk_weight = weights[idx];
+        pcfg.heuristic_weight = 1.0;
+        PlanResult res =
+            astar.plan(scenario.map, scenario.waypoints.front(), scenario.waypoints.back(), pcfg);
+        std::vector<GridPos> smoothed =
+            res.found() ? PathSmoother::smooth_line_of_sight(scenario.map, res.path)
+                        : std::vector<GridPos>{};
+        overlays.push_back(ParetoOverlayItem{labels[idx], weights[idx], colors[idx], dashed[idx],
+                                             std::move(res), std::move(smoothed)});
+      }
+
+      const int cell_px = (scenario.map.width() > 90) ? 8 : 18;
+      if (!SvgExporter::write_pareto_to_file(
+              opts.export_pareto_svg, scenario.map, overlays, scenario.waypoints.front(),
+              scenario.waypoints.back(), scenario.name + " — Tactical Risk Profile Comparison",
+              cell_px, scenario.flight_profile)) {
+        throw std::runtime_error("Failed to write Pareto SVG to: " + opts.export_pareto_svg);
+      }
+      std::cout << "Exported Pareto SVG -> " << opts.export_pareto_svg << '\n';
+    }
+
     if (!opts.export_json.empty()) {
       if (!JsonExporter::write_to_file(opts.export_json, scenario.name, mission, effective_risk,
-                                       opts.movement)) {
+                                       opts.movement, &telemetry)) {
         throw std::runtime_error("Failed to write JSON report to: " + opts.export_json);
       }
       std::cout << "Exported JSON report -> " << opts.export_json << '\n';
