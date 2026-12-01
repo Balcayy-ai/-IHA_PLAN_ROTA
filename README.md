@@ -2,7 +2,7 @@
 
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=white)](https://en.cppreference.com/w/cpp/20)
 [![CMake](https://img.shields.io/badge/CMake-3.20%2B-064F8C?logo=cmake&logoColor=white)](https://cmake.org/)
-[![CI](https://github.com/Balcayy-ai/-HA_PLAN_ROTA/actions/workflows/ci.yml/badge.svg)](https://github.com/Balcayy-ai/-HA_PLAN_ROTA/actions/workflows/ci.yml)
+[![CI](https://github.com/Balcayy-ai/-IHA_PLAN_ROTA/actions/workflows/ci.yml/badge.svg)](https://github.com/Balcayy-ai/-IHA_PLAN_ROTA/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 > **English Summary:** A zero-dependency modern **C++20** tactical UAV mission-planning core (`uav_planner_core`) and CLI suite implementing **A\***, **Dijkstra**, and bounded-suboptimal **Weighted A\*** over 2D grids with No-Fly Zones (NFZ), obstacle safety clearance inflation, superposed continuous radar/SAM threat fields (`Gaussian`, `Inverse-Square`, `Linear`), no-corner-cutting 8-way kinematics, multi-waypoint ISR routing, and Supercover DDA Line-of-Sight path smoothing. Built with `std::priority_queue` (lazy deletion), `std::unordered_map` (SplitMix64 2D coordinate hashing), modern target-based **CMake**, **GoogleTest/CTest**, and pure-STL vector **SVG / JSON / ANSI** tactical rendering.
