@@ -62,7 +62,7 @@ void print_help(std::ostream& os) {
      << "  --no-color                   Disable ANSI escape colors\n"
      << "  --compare                    Run Dijkstra vs A* vs Weighted A* comparison table\n"
      << "  --risk-sweep <w1,w2,...>     Run Pareto distance-vs-risk sweep over risk weights\n"
-     << "  --benchmark                  Run multi-scale Big-O benchmark (25x25 to 200x200)\n"
+     << "  --benchmark                  Run multi-scale Big-O benchmark (25x25 to 500x500)\n"
      << "  --export-svg <file>          Export dark-tactical vector SVG map\n"
      << "  --export-compare-svg <file>  Export side-by-side Dijkstra vs A* comparison SVG\n"
      << "  --export-json <file>         Export mission plan & telemetry as JSON\n"
@@ -179,32 +179,53 @@ GridMap build_benchmark_map(int n) {
 }
 
 void run_scaling_benchmark() {
-  const std::vector<int> sizes{25, 50, 100, 200};
+  const std::vector<int> sizes{25, 50, 100, 200, 500};
   const DijkstraPlanner dijkstra;
   const AStarPlanner astar;
 
   std::cout << "=== Multi-Scale Big-O Scaling Benchmark (O(|V| log |V|) on 8-Way Tactical Grids) ===\n";
   std::cout << std::left << std::setw(12) << "Grid (|V|)" << std::right << std::setw(14)
-            << "Dijkstra Exp" << std::setw(12) << "Dijk(us)" << std::setw(13) << "A*(Oct) Exp"
-            << std::setw(12) << "A*(us)" << std::setw(12) << "Node Red." << std::setw(13)
-            << "WA*(1.5) Exp" << std::setw(12) << "WA*(us)" << std::setw(9) << "WA* C/C*" << '\n';
+            << "Dijkstra Exp" << std::setw(12) << "Dijk(ms)" << std::setw(13) << "A*(Oct) Exp"
+            << std::setw(12) << "A*(ms)" << std::setw(12) << "Node Red." << std::setw(13)
+            << "WA*(1.5) Exp" << std::setw(12) << "WA*(ms)" << std::setw(9) << "WA* C/C*" << '\n';
   std::cout << std::string(109, '-') << '\n';
 
   for (const int n : sizes) {
     const GridMap map = build_benchmark_map(n);
     const GridPos start{2, n / 2};
     const GridPos goal{n - 3, n / 2};
+    const int runs = (n >= 500) ? 3 : 5;
 
     PlanConfig cfg;
     cfg.movement = MovementModel::EightWay;
     cfg.heuristic = HeuristicType::Octile;
     cfg.risk_weight = 3.0;
 
-    const PlanResult d_res = dijkstra.plan(map, start, goal, cfg);
-    const PlanResult a_res = astar.plan(map, start, goal, cfg);
+    PlanResult d_res;
+    double d_total_us = 0.0;
+    for (int r = 0; r < runs; ++r) {
+      d_res = dijkstra.plan(map, start, goal, cfg);
+      d_total_us += static_cast<double>(d_res.metrics.runtime_us);
+    }
+
+    PlanResult a_res;
+    double a_total_us = 0.0;
+    for (int r = 0; r < runs; ++r) {
+      a_res = astar.plan(map, start, goal, cfg);
+      a_total_us += static_cast<double>(a_res.metrics.runtime_us);
+    }
 
     cfg.heuristic_weight = 1.5;
-    const PlanResult w_res = astar.plan(map, start, goal, cfg);
+    PlanResult w_res;
+    double w_total_us = 0.0;
+    for (int r = 0; r < runs; ++r) {
+      w_res = astar.plan(map, start, goal, cfg);
+      w_total_us += static_cast<double>(w_res.metrics.runtime_us);
+    }
+
+    const double d_avg_ms = (d_total_us / static_cast<double>(runs)) / 1000.0;
+    const double a_avg_ms = (a_total_us / static_cast<double>(runs)) / 1000.0;
+    const double w_avg_ms = (w_total_us / static_cast<double>(runs)) / 1000.0;
 
     const double red =
         (d_res.metrics.nodes_expanded > 0)
@@ -220,11 +241,11 @@ void run_scaling_benchmark() {
     red_label << std::fixed << std::setprecision(1) << red << '%';
 
     std::cout << std::left << std::setw(12) << grid_label.str() << std::right << std::setw(14)
-              << d_res.metrics.nodes_expanded << std::setw(12) << d_res.metrics.runtime_us
-              << std::setw(13) << a_res.metrics.nodes_expanded << std::setw(12)
-              << a_res.metrics.runtime_us << std::setw(12) << red_label.str() << std::setw(13)
-              << w_res.metrics.nodes_expanded << std::setw(12) << w_res.metrics.runtime_us
-              << std::fixed << std::setprecision(3) << std::setw(9) << wa_ratio << '\n';
+              << d_res.metrics.nodes_expanded << std::fixed << std::setprecision(2) << std::setw(12)
+              << d_avg_ms << std::setw(13) << a_res.metrics.nodes_expanded << std::setw(12)
+              << a_avg_ms << std::setw(12) << red_label.str() << std::setw(13)
+              << w_res.metrics.nodes_expanded << std::setw(12) << w_avg_ms << std::setprecision(3)
+              << std::setw(9) << wa_ratio << '\n';
   }
 }
 

@@ -1,11 +1,19 @@
-# İHA Rota Planlama ve Tehdit Bölgesi Kaçınma Motoru (UAV Path Planning & Threat-Avoidance Engine)
+# [İHA Rota Planlama ve Tehdit Bölgesi Kaçınma Motoru](https://github.com/Balcayy-ai/-IHA_PLAN_ROTA)
 
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=white)](https://en.cppreference.com/w/cpp/20)
 [![CMake](https://img.shields.io/badge/CMake-3.20%2B-064F8C?logo=cmake&logoColor=white)](https://cmake.org/)
+[![GoogleTest](https://img.shields.io/badge/Tests-GoogleTest%20%2F%20CTest-2ea44f)](tests/)
 [![CI](https://github.com/Balcayy-ai/-IHA_PLAN_ROTA/actions/workflows/ci.yml/badge.svg)](https://github.com/Balcayy-ai/-IHA_PLAN_ROTA/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **English Summary:** A zero-dependency modern **C++20** tactical UAV mission-planning core (`uav_planner_core`) and CLI suite implementing **A\***, **Dijkstra**, and bounded-suboptimal **Weighted A\*** over 2D grids with No-Fly Zones (NFZ), obstacle safety clearance inflation, superposed continuous radar/SAM threat fields (`Gaussian`, `Inverse-Square`, `Linear`), no-corner-cutting 8-way kinematics, multi-waypoint ISR routing, and Supercover DDA Line-of-Sight path smoothing. Built with `std::priority_queue` (lazy deletion), `std::unordered_map` (SplitMix64 2D coordinate hashing), modern target-based **CMake**, **GoogleTest/CTest**, and pure-STL vector **SVG / JSON / ANSI** tactical rendering.
+| Teknik Özellik | Değer |
+| :--- | :--- |
+| **Dil & Standart** | **C++20** (`CMAKE_CXX_STANDARD 20`, sıfır harici bağımlılıklı saf STL çekirdek) |
+| **Harita Çözünürlüğü** | `25x25` – **`500x500` grid** (`250.000` hücreye kadar doğrulanmış 2D taktik harita) |
+| **Ortalama Rota Süresi** | **`< 22 ms`** (`500x500` A\* Octile: `21.42 ms`, Weighted A\*: `12.62 ms`) · **`< 4 ms`** (`200x200` A\* Octile: `3.29 ms`) |
+| **Test Çerçevesi** | **GoogleTest (v1.15.2) + CTest** — 26 birim & sınır testi (`UBSan` + CI `ASan/UBSan`) |
+
+> **English Summary:** A zero-dependency modern **C++20** tactical UAV mission-planning core (`uav_planner_core`) and CLI suite implementing **A\***, **Dijkstra**, and bounded-suboptimal **Weighted A\*** over 2D grids up to **500×500 (250,000 cells)** with `< 22 ms` average optimal planning time. Includes No-Fly Zones (NFZ), obstacle safety clearance inflation, superposed continuous radar/SAM threat fields (`Gaussian`, `Inverse-Square`, `Linear`), no-corner-cutting 8-way kinematics, multi-waypoint ISR routing, Supercover DDA Line-of-Sight path smoothing, **GoogleTest/CTest** verification, and pure-STL vector **SVG / JSON / ANSI** tactical rendering.
 
 ---
 
@@ -67,14 +75,15 @@ Merkezdeki `SAM-ALPHA` radarının doğrudan geçiş hattını kestiği koridord
 | `1.00` | `42.94` | `40.21` | `2.73` | `0.39` | Radar çekirdeğinden kaçınan dengeli rota |
 | `3.00` – `15.00` | `46.94` – `68.21` | `41.63` | **`1.77`** | **`0.39`** | **%96.2 daha az radar maruziyeti**, yalnızca +%26 mesafe |
 
-### 2. Çok Ölçekli Big-O Ölçeklenme Benchmark'ı ($O(|V|\log |V|)$, 8-Yönlü Taktik Grid)
+### 2. Çok Ölçekli Big-O Ölçeklenme Benchmark'ı ($O(|V|\log |V|)$, 8-Yönlü Taktik Grid, Çoklu Çalıştırma Ortalaması)
 
-| Harita Boyutu ($\|V\|$) | Dijkstra Genişletilen | Dijkstra Süre | A\* (Octile) Genişletilen | A\* Süre | Düğüm Tasarrufu | Weighted A\* ($w=1.5$) | WA\* $C/C^*$ |
+| Harita Boyutu ($\|V\|$) | Dijkstra Genişletilen | Dijkstra Ort. Süre | A\* (Octile) Genişletilen | A\* Ort. Süre | Düğüm Tasarrufu | Weighted A\* ($w=1.5$) | WA\* $C/C^*$ |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `25x25` (`625`) | `529` | `151 µs` | `228` | `77 µs` | **%56.9** | `160` (`50 µs`) | `1.036` |
-| `50x50` (`2,500`) | `2,274` | `595 µs` | `758` | `250 µs` | **%66.7** | `563` (`173 µs`) | `1.034` |
-| `100x100` (`10,000`) | `9,324` | `2.41 ms` | `2,788` | `841 µs` | **%70.1** | `1,633` (`435 µs`) | `1.033` |
-| `200x200` (`40,000`) | `37,494` | `10.01 ms` | `11,069` | `3.59 ms` | **%70.5** | `6,147` (`1.75 ms`) | `1.024` |
+| `25x25` (`625`) | `529` | `0.24 ms` | `228` | `0.12 ms` | **%56.9** | `160` (`0.08 ms`) | `1.036` |
+| `50x50` (`2,500`) | `2,274` | `0.99 ms` | `758` | `0.36 ms` | **%66.7** | `563` (`0.25 ms`) | `1.034` |
+| `100x100` (`10,000`) | `9,324` | `3.99 ms` | `2,788` | `1.06 ms` | **%70.1** | `1,633` (`0.48 ms`) | `1.033` |
+| `200x200` (`40,000`) | `37,494` | `10.01 ms` | `11,069` | **`3.29 ms`** | **%70.5** | `6,147` (`1.57 ms`) | `1.024` |
+| **`500x500` (`250,000`)** | `235,589` | `67.64 ms` | `62,283` | **`21.42 ms`** | **%73.6** | `37,442` (**`12.62 ms`**) | `1.046` |
 
 ---
 
@@ -123,7 +132,7 @@ ctest --preset sanitize --output-on-failure
 ./build/release/uav_planner_cli \
   --scenario scenarios/03_multi_waypoint.scenario --smooth
 
-# 25x25 -> 200x200 Big-O performans benchmark'ını çalıştır
+# 25x25 -> 500x500 Big-O performans benchmark'ını çalıştır
 ./build/release/uav_planner_cli --benchmark
 ```
 
