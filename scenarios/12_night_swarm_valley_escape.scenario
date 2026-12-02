@@ -1,0 +1,33 @@
+# Scenario 12: Border Valley Interception & Late-Stage Escape
+# Theater: 64x36 (16.0 km x 9.0 km @ 250 m/cell) | Tailwind/Crosswind: (12, -8) m/s
+# High-speed border exfiltration with two late-stage pop-up SAM batteries attempting
+# to cut off the exit valley under tight fuel constraints.
+
+name Border Valley Interception & Escape
+description High-speed border exfiltration with staggered pop-up interceptors and tight fuel
+size 64 36
+cell_size_m 250.0
+cruise_speed_mps 46.0
+wind 12.0 -8.0
+fuel_capacity_kg 16.5
+fuel_burn_kg_per_km 0.22
+clearance 1
+risk_weight 6.5
+start 3 9
+goal 60 27
+
+# Border canyon walls & interior stealth ridge
+elevation_ridge 19 16 29 19 2.4 2550 0.20 2050
+elevation_ridge 39 12 49 16 2.4 2550 0.20 2050
+elevation_hill 11 29 6.5 1500 0.15 0
+elevation_hill 53 6 6.0 1450 0.15 0
+
+# Border defense radar chain
+threat BORDER-N 26 3 7.5 5.2 gaussian masked
+threat BORDER-S 11 33 7.0 4.8 gaussian masked
+threat EW-CENTER 44 33 6.5 3.6 inverse_square masked
+threat EXIT-SAM 60 8 7.5 5.0 gaussian masked
+
+# Staggered interceptor pop-ups sealing the valley ahead mid-flight
+popup_threat 0.20 INTERCEPT-1 33 14 7.5 7.2 gaussian masked
+popup_threat 0.56 INTERCEPT-2 50 22 7.5 7.2 gaussian masked

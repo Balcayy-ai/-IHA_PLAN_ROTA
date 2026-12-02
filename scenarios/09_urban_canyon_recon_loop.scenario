@@ -1,0 +1,33 @@
+# Scenario 09: Multi-Waypoint Urban Canyon ISR & Mobile Convoy Ambush
+# Theater: 62x36 (15.5 km x 9.0 km @ 250 m/cell) | Urban Crosswind: (6, -7) m/s
+# Tight urban no-fly airspace blocks with two mandatory ISR inspection waypoints
+# and a mobile SHORAD convoy springing an ambush on the mid-mission leg.
+
+name Urban Canyon Multi-Waypoint ISR & Ambush
+description Dense urban NFZ corridor with 2 ISR waypoints and mobile SHORAD pop-up convoy
+size 62 36
+cell_size_m 250.0
+cruise_speed_mps 42.0
+wind 6.0 -7.0
+fuel_capacity_kg 19.0
+fuel_burn_kg_per_km 0.20
+clearance 1
+risk_weight 7.0
+start 3 30
+waypoint 24 8
+waypoint 42 28
+goal 58 7
+
+# Urban high-rise / restricted airspace NFZ blocks
+nfz_rect 11 12 16 24
+nfz_rect 23 15 29 22
+nfz_rect 35 6 40 16
+nfz_rect 47 16 52 26
+
+# Rooftop EW jammers & fixed perimeter SAMs
+threat EW-TOWER-W 17 6 7.5 4.2 inverse_square masked
+threat SAM-CENTRAL 33 27 8.5 5.4 gaussian masked
+threat EW-TOWER-E 51 11 7.0 4.0 inverse_square masked
+
+# Mobile SHORAD convoy activating mid-flight between W1 and W2
+popup_threat 0.38 SHORAD-CONVOY 34 19 8.5 7.0 gaussian masked

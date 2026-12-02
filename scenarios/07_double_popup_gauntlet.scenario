@@ -1,0 +1,33 @@
+# Scenario 07: Double Pop-Up SAM Kill-Box & Cascading Replan
+# Theater: 64x36 (16.0 km x 9.0 km @ 250 m/cell) | Crosswind: (-8, -5) m/s
+# Two sequential mobile SAM ambushes activate at 24% and 56% sortie progress,
+# forcing the onboard C++20 planner to execute back-to-back evasive replans!
+
+name Double Pop-Up SAM Kill-Box & Cascading Replan
+description Sequential dual pop-up SAM ambushes trigger cascading onboard C++20 replanning
+size 64 36
+cell_size_m 250.0
+cruise_speed_mps 47.0
+wind -8.0 -5.0
+fuel_capacity_kg 20.0
+fuel_burn_kg_per_km 0.21
+clearance 1
+risk_weight 7.5
+start 3 18
+goal 60 18
+
+# Staggered alpine ridges casting tactical radar shadows
+elevation_ridge 17 5 22 13 2.3 2500 0.20 2050
+elevation_ridge 31 21 39 24 2.4 2550 0.20 2050
+elevation_ridge 46 8 51 16 2.3 2500 0.20 2050
+elevation_hill 11 29 6.0 1350 0.14 0
+elevation_hill 55 29 5.5 1400 0.14 0
+
+# Known pre-flight IADS coverage
+threat SAM-NORTH 27 3 7.5 4.8 gaussian masked
+threat EW-WEST 11 31 6.5 3.5 inverse_square masked
+threat SAM-SOUTH 42 33 8.0 5.0 gaussian masked
+
+# Dual sequential pop-up ambushes ahead on the flight corridor
+popup_threat 0.22 SA-15-ALPHA 31 18 7.8 7.2 gaussian masked
+popup_threat 0.62 SA-17-BRAVO 50 17 7.8 7.4 gaussian masked

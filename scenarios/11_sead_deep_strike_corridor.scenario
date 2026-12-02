@@ -1,0 +1,35 @@
+# Scenario 11: SEAD Deep Strike Multi-Leg Corridor
+# Theater: 70x38 (17.5 km x 9.5 km @ 250 m/cell) | Crosswind: (-11, -6) m/s
+# Full ingress -> recon -> strike -> egress multi-waypoint SEAD profile through
+# layered IADS with pop-up ambushes on both ingress and egress legs.
+
+name SEAD Deep Strike Multi-Leg Corridor
+description Multi-waypoint deep strike through layered IADS with ingress and egress pop-up SAMs
+size 70 38
+cell_size_m 250.0
+cruise_speed_mps 50.0
+wind -11.0 -6.0
+fuel_capacity_kg 24.0
+fuel_burn_kg_per_km 0.22
+clearance 1
+risk_weight 7.5
+start 3 19
+waypoint 28 11
+waypoint 52 26
+goal 66 12
+
+# Ridges & hardened air-defense exclusion zones
+elevation_ridge 16 17 24 22 2.4 2500 0.20 2050
+elevation_ridge 38 14 46 18 2.4 2550 0.20 2050
+nfz_circle 33 30 2.6
+nfz_circle 58 6 2.2
+
+# Layered static IADS batteries
+threat S300-NORTH 23 2 8.0 5.4 gaussian masked
+threat S300-SOUTH 42 35 8.5 5.6 gaussian masked
+threat EW-CORRIDOR 11 32 6.5 3.4 inverse_square masked
+threat SAM-EGRESS 65 29 7.5 5.0 gaussian masked
+
+# Ingress and egress mobile SAM pop-ups (activated ahead on approach)
+popup_threat 0.14 BUK-INGRESS 18 14 6.5 7.0 gaussian masked
+popup_threat 0.58 TOR-EGRESS 58 19 7.5 7.2 gaussian masked

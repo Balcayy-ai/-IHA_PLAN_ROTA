@@ -1,0 +1,35 @@
+# Scenario 10: High-Altitude Alpine Pass Triple-Shadow Stealth
+# Theater: 68x38 (17.0 km x 9.5 km @ 250 m/cell) | Katabatic Wind: (9, 10) m/s
+# Three overlapping mountain ridges create deep radar shadow corridors while two
+# pop-up mobile SAM batteries attempt to seal the alpine pass mid-flight.
+
+name High-Altitude Alpine Pass Triple-Shadow Stealth
+description Three alpine ridges cast layered LOS shadows against static IADS and dual mobile pop-ups
+size 68 38
+cell_size_m 250.0
+cruise_speed_mps 48.0
+wind 9.0 10.0
+fuel_capacity_kg 22.0
+fuel_burn_kg_per_km 0.20
+clearance 1
+risk_weight 8.0
+start 3 31
+goal 64 7
+
+# Layered alpine mountain chains
+elevation_ridge 14 14 24 19 2.5 2600 0.22 2050
+elevation_ridge 32 10 42 15 2.5 2650 0.22 2050
+elevation_ridge 46 22 57 26 2.5 2600 0.22 2050
+elevation_hill 10 7 6.5 1450 0.14 0
+elevation_hill 28 31 6.5 1500 0.14 0
+elevation_hill 60 30 6.0 1400 0.14 0
+
+# Overlapping long-range alpine SAM coverage
+threat SAM-PEAK-W 18 4 8.5 5.6 gaussian masked
+threat SAM-VALLEY 42 34 9.0 5.6 gaussian masked
+threat EW-PASS-N 50 4 6.5 3.6 inverse_square masked
+threat EW-PASS-S 9 27 5.5 3.2 inverse_square masked
+
+# Dual pop-up ambush radars inside the alpine valleys (ahead of UAV)
+popup_threat 0.22 TOR-M2-WEST 30 20 7.8 7.2 gaussian masked
+popup_threat 0.58 PANTSIR-EAST 53 14 7.8 7.2 gaussian masked
