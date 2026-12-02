@@ -97,7 +97,17 @@ export interface RadarPolygon {
   radius: number;
   intensity: number;
   masked: boolean;
+  is_popup?: boolean;
+  trigger_step?: number;
   poly: [number, number][];
+}
+
+export interface StepTelemetry {
+  d: number;
+  t: number;
+  f: number;
+  s: number;
+  r: number;
 }
 
 export interface MapGeometry {
@@ -147,6 +157,7 @@ export interface PlanResponse {
   telemetry: TelemetryData;
   path: GridPos[];
   smoothed_path: GridPos[];
+  step_telemetry?: StepTelemetry[];
   explored_nodes: GridPos[];
   map: MapGeometry;
   comparison?: ComparisonRow[];
@@ -170,8 +181,10 @@ export interface SimulateResponse {
   runtime_us: number;
   telemetry: TelemetryData;
   initial_path: GridPos[];
+  initial_smoothed_path?: GridPos[];
   flown_path: GridPos[];
   smoothed_path: GridPos[];
+  step_telemetry?: StepTelemetry[];
   replan_events: ReplanEvent[];
   map: MapGeometry;
 }

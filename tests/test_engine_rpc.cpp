@@ -48,7 +48,12 @@ TEST(EngineRpcTest, PingPlanSimulateAndErrorHandlingReturnValidJson) {
   ASSERT_TRUE(plan_res.at("ok").as_bool());
   EXPECT_EQ(plan_res.at("result").at("status").as_string(), "Found");
   EXPECT_GT(plan_res.at("result").at("path").as_array().size(), 2U);
+  EXPECT_EQ(plan_res.at("result").at("step_telemetry").as_array().size(),
+            plan_res.at("result").at("path").as_array().size());
   EXPECT_EQ(plan_res.at("result").at("map").at("radar_polygons").as_array().size(), 1U);
+  EXPECT_FALSE(plan_res.at("result").at("map").at("radar_polygons").as_array()[0]
+                   .at("is_popup")
+                   .as_bool());
   EXPECT_GE(plan_res.at("result").at("comparison").as_array().size(), 3U);
 
   // 3. Dynamic Pop-Up Simulate
@@ -67,6 +72,16 @@ TEST(EngineRpcTest, PingPlanSimulateAndErrorHandlingReturnValidJson) {
   ASSERT_TRUE(sim_res.at("ok").as_bool());
   EXPECT_EQ(sim_res.at("result").at("status").as_string(), "Found");
   EXPECT_EQ(sim_res.at("result").at("replan_events").as_array().size(), 1U);
+  EXPECT_EQ(sim_res.at("result").at("step_telemetry").as_array().size(),
+            sim_res.at("result").at("flown_path").as_array().size());
+  ASSERT_EQ(sim_res.at("result").at("map").at("radar_polygons").as_array().size(), 1U);
+  EXPECT_TRUE(sim_res.at("result").at("map").at("radar_polygons").as_array()[0]
+                  .at("is_popup")
+                  .as_bool());
+  EXPECT_GT(sim_res.at("result").at("map").at("radar_polygons").as_array()[0]
+                .at("trigger_step")
+                .as_int(),
+            0);
 
   // 4. Malformed JSON returns structured error instead of crashing
   const JsonValue err = JsonValue::parse(EngineRpcServer::handle_request("{bad json"));

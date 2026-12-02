@@ -46,7 +46,11 @@ void write_threat_obj(std::ostringstream& out, const ThreatSource& t) {
       << "\",\"masked\":" << (t.terrain_masked ? "true" : "false") << '}';
 }
 
-void write_radar_polygon(std::ostringstream& out, const GridMap& map, const ThreatSource& t) {
+void write_radar_polygon(std::ostringstream& out,
+                         const GridMap& map,
+                         const ThreatSource& t,
+                         bool is_popup = false,
+                         int trigger_step = -1) {
   constexpr int kRays = 180;
   const double cx = static_cast<double>(t.center.x) + 0.5;
   const double cy = static_cast<double>(t.center.y) + 0.5;
@@ -55,7 +59,9 @@ void write_radar_polygon(std::ostringstream& out, const GridMap& map, const Thre
   out << "{\"id\":\"" << json_escape_string(t.id) << "\",\"x\":" << t.center.x
       << ",\"y\":" << t.center.y << ",\"radius\":" << t.radius
       << ",\"intensity\":" << t.peak_intensity << ",\"masked\":"
-      << (t.terrain_masked ? "true" : "false") << ",\"poly\":[";
+      << (t.terrain_masked ? "true" : "false")
+      << ",\"is_popup\":" << (is_popup ? "true" : "false")
+      << ",\"trigger_step\":" << trigger_step << ",\"poly\":[";
   for (int i = 0; i < kRays; ++i) {
     const double angle = (2.0 * kPi * static_cast<double>(i)) / static_cast<double>(kRays);
     const double dx = std::cos(angle);
@@ -86,7 +92,9 @@ void write_radar_polygon(std::ostringstream& out, const GridMap& map, const Thre
   out << "]}";
 }
 
-void write_map_geometry(std::ostringstream& out, const GridMap& map) {
+void write_map_geometry(std::ostringstream& out,
+                        const GridMap& map,
+                        const std::vector<int>* threat_trigger_steps = nullptr) {
   std::vector<GridPos> nfz_cells;
   std::vector<GridPos> buffer_cells;
   out << "\"width\":" << map.width() << ",\"height\":" << map.height()
@@ -119,7 +127,119 @@ void write_map_geometry(std::ostringstream& out, const GridMap& map) {
     if (i > 0) {
       out << ',';
     }
-    write_radar_polygon(out, map, map.threats()[i]);
+    int trig = -1;
+    if (threat_trigger_steps != nullptr && i < threat_trigger_steps->size()) {
+      trig = (*threat_trigger_steps)[i];
+    }
+    write_radar_polygon(out, map, map.threats()[i], trig >= 0, trig);
+  }
+  out << ']';
+}
+
+void write_step_telemetry_for_path(std::ostringstream& out,
+                                   const GridMap& map,
+                                   const std::vector<GridPos>& path,
+                                   double grid_distance,
+                                   double smoothed_distance,
+                                   const FlightProfile& profile) {
+  const double safe_cell_m = (profile.cell_size_m > 0.0) ? profile.cell_size_m : 250.0;
+  const double safe_speed = (profile.cruise_speed_mps > 5.0) ? profile.cruise_speed_mps : 45.0;
+  const double safe_alpha = (profile.survival_alpha >= 0.0) ? profile.survival_alpha : 0.08;
+  const double safe_fuel_cap = (profile.fuel_capacity_kg > 0.0) ? profile.fuel_capacity_kg : 20.0;
+  const double safe_burn =
+      (profile.fuel_burn_kg_per_km >= 0.0) ? profile.fuel_burn_kg_per_km : 0.18;
+  const double smooth_scale =
+      (grid_distance > 1e-6 && smoothed_distance > 0.0) ? (smoothed_distance / grid_distance) : 1.0;
+
+  out << '[';
+  double cum_dist_cells = 0.0;
+  double cum_time_s = 0.0;
+  double cum_risk = 0.0;
+  for (std::size_t i = 0; i < path.size(); ++i) {
+    if (i > 0) {
+      const double dx = static_cast<double>(path[i].x - path[i - 1].x);
+      const double dy = static_cast<double>(path[i].y - path[i - 1].y);
+      const double seg = std::hypot(dx, dy);
+      cum_dist_cells += seg;
+      if (seg > 1e-9) {
+        const double gs = profile.ground_speed_mps(dx / seg, dy / seg);
+        cum_time_s += ((seg * safe_cell_m) / gs) * smooth_scale;
+      }
+      cum_risk += seg * map.threat_at(path[i]);
+      out << ',';
+    }
+    const double d_km = (cum_dist_cells * smooth_scale * safe_cell_m) / 1000.0;
+    const double air_km = (cum_time_s * safe_speed) / 1000.0;
+    const double fuel_pct =
+        std::clamp((1.0 - (air_km * safe_burn) / safe_fuel_cap) * 100.0, 0.0, 100.0);
+    const double survive_pct =
+        std::clamp(std::exp(-safe_alpha * std::max(0.0, cum_risk)) * 100.0, 0.0, 100.0);
+    const double cell_risk = map.threat_at(path[i]);
+    out << std::fixed << std::setprecision(3) << "{\"d\":" << d_km << ",\"t\":" << cum_time_s
+        << ",\"f\":" << fuel_pct << ",\"s\":" << survive_pct << ",\"r\":" << cell_risk << '}';
+  }
+  out << ']';
+}
+
+void write_sim_step_telemetry(std::ostringstream& out,
+                              const GridMap& initial_map,
+                              const SimulationResult& sim,
+                              const std::vector<PopupThreatEvent>& popup_events,
+                              const FlightProfile& profile,
+                              bool use_smooth_scale) {
+  const double safe_cell_m = (profile.cell_size_m > 0.0) ? profile.cell_size_m : 250.0;
+  const double safe_speed = (profile.cruise_speed_mps > 5.0) ? profile.cruise_speed_mps : 45.0;
+  const double safe_alpha = (profile.survival_alpha >= 0.0) ? profile.survival_alpha : 0.08;
+  const double safe_fuel_cap = (profile.fuel_capacity_kg > 0.0) ? profile.fuel_capacity_kg : 20.0;
+  const double safe_burn =
+      (profile.fuel_burn_kg_per_km >= 0.0) ? profile.fuel_burn_kg_per_km : 0.18;
+  const double smooth_len = PathSmoother::polyline_length(sim.smoothed_flown_path);
+  const double smooth_scale = (use_smooth_scale && sim.total_grid_distance > 1e-6 && smooth_len > 0.0)
+                                  ? (smooth_len / sim.total_grid_distance)
+                                  : 1.0;
+
+  GridMap active_map = initial_map;
+  std::vector<bool> activated(popup_events.size(), false);
+  const std::size_t initial_steps =
+      (sim.initial_path.size() > 1U) ? (sim.initial_path.size() - 1U) : 1U;
+
+  out << '[';
+  double cum_dist_cells = 0.0;
+  double cum_time_s = 0.0;
+  double cum_risk = 0.0;
+  for (std::size_t i = 0; i < sim.flown_path.size(); ++i) {
+    if (i > 0) {
+      const double dx = static_cast<double>(sim.flown_path[i].x - sim.flown_path[i - 1].x);
+      const double dy = static_cast<double>(sim.flown_path[i].y - sim.flown_path[i - 1].y);
+      const double seg = std::hypot(dx, dy);
+      cum_dist_cells += seg;
+      if (seg > 1e-9) {
+        const double gs = profile.ground_speed_mps(dx / seg, dy / seg);
+        cum_time_s += ((seg * safe_cell_m) / gs) * smooth_scale;
+      }
+      cum_risk += seg * active_map.threat_at(sim.flown_path[i]);
+      out << ',';
+    }
+    const double d_km = (cum_dist_cells * smooth_scale * safe_cell_m) / 1000.0;
+    const double air_km = (cum_time_s * safe_speed) / 1000.0;
+    const double fuel_pct =
+        std::clamp((1.0 - (air_km * safe_burn) / safe_fuel_cap) * 100.0, 0.0, 100.0);
+    const double survive_pct =
+        std::clamp(std::exp(-safe_alpha * std::max(0.0, cum_risk)) * 100.0, 0.0, 100.0);
+    const double cell_risk = active_map.threat_at(sim.flown_path[i]);
+    out << std::fixed << std::setprecision(3) << "{\"d\":" << d_km << ",\"t\":" << cum_time_s
+        << ",\"f\":" << fuel_pct << ",\"s\":" << survive_pct << ",\"r\":" << cell_risk << '}';
+
+    if (i > 0) {
+      const double progress =
+          std::min(1.0, static_cast<double>(i) / static_cast<double>(initial_steps));
+      for (std::size_t e = 0; e < popup_events.size(); ++e) {
+        if (!activated[e] && progress >= popup_events[e].trigger_progress_ratio) {
+          activated[e] = true;
+          active_map.add_threat(popup_events[e].threat);
+        }
+      }
+    }
   }
   out << ']';
 }
@@ -478,6 +598,10 @@ std::string EngineRpcServer::handle_request(std::string_view request_line) noexc
       write_pos_array(out, mission.stitched_path);
       out << ",\"smoothed_path\":";
       write_pos_array(out, mission.smoothed_path);
+      out << ",\"step_telemetry\":";
+      write_step_telemetry_for_path(out, scene.map, mission.stitched_path,
+                                    mission.geometric_distance, mission.smoothed_distance,
+                                    scene.flight_profile);
       out << ",\"explored_nodes\":";
       write_pos_array(out, explored);
       out << ",\"map\":{";
@@ -510,6 +634,27 @@ std::string EngineRpcServer::handle_request(std::string_view request_line) noexc
       const SimulationResult sim = DynamicMissionSimulator::simulate(
           scene.map, scene.waypoints, scene.popup_threats, *planner, rc.plan_cfg);
 
+      // Compute exact trigger_step for each threat in sim.final_map so the UI activates
+      // pop-up radars causally at the exact simulation step they turn on.
+      const std::size_t static_threat_count = scene.map.threats().size();
+      std::vector<int> trigger_steps(sim.final_map.threats().size(), -1);
+      for (std::size_t i = static_threat_count; i < sim.final_map.threats().size(); ++i) {
+        const std::string& tid = sim.final_map.threats()[i].id;
+        int matched_step = 0;
+        for (const auto& evt : sim.replan_events) {
+          if (evt.threat_id == tid || evt.threat_id.find(tid) != std::string::npos) {
+            matched_step = static_cast<int>(evt.step_index);
+            break;
+          }
+        }
+        trigger_steps[i] = matched_step;
+      }
+
+      const std::vector<GridPos> initial_smoothed =
+          rc.smooth ? PathSmoother::smooth_line_of_sight(scene.map, sim.initial_path)
+                    : std::vector<GridPos>{};
+      const std::vector<GridPos> empty_path;
+
       out << "{\"status\":\"" << to_string(sim.status) << "\",\"algorithm\":\""
           << json_escape_string(sim.algorithm_name)
           << "\",\"baseline_survive_pct\":" << std::fixed << std::setprecision(2)
@@ -520,10 +665,15 @@ std::string EngineRpcServer::handle_request(std::string_view request_line) noexc
       write_telemetry_obj(out, sim.telemetry);
       out << ",\"initial_path\":";
       write_pos_array(out, sim.initial_path);
+      out << ",\"initial_smoothed_path\":";
+      write_pos_array(out, initial_smoothed);
       out << ",\"flown_path\":";
       write_pos_array(out, sim.flown_path);
       out << ",\"smoothed_path\":";
-      write_pos_array(out, sim.smoothed_flown_path);
+      write_pos_array(out, rc.smooth ? sim.smoothed_flown_path : empty_path);
+      out << ",\"step_telemetry\":";
+      write_sim_step_telemetry(out, scene.map, sim, scene.popup_threats, scene.flight_profile,
+                               rc.smooth);
       out << ",\"replan_events\":[";
       for (std::size_t i = 0; i < sim.replan_events.size(); ++i) {
         if (i > 0) {
@@ -536,7 +686,7 @@ std::string EngineRpcServer::handle_request(std::string_view request_line) noexc
             << ",\"nodes_expanded\":" << e.replan_nodes_expanded << '}';
       }
       out << "],\"map\":{";
-      write_map_geometry(out, sim.final_map);
+      write_map_geometry(out, sim.final_map, &trigger_steps);
       out << "}}";
     } else if (cmd == "export_svg") {
       const std::string out_path = req.at("path").as_string();

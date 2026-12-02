@@ -15,11 +15,16 @@ interface TacticalCanvasProps {
   primaryPath: GridPos[];
   smoothedPath: GridPos[];
   preflightPath?: GridPos[];
+  preflightSmoothedPath?: GridPos[];
   exploredNodes?: GridPos[];
   replanEvents?: ReplanEvent[];
   flightProfile: FlightProfile;
   isSimulationMode: boolean;
+  isPlaying: boolean;
+  isLivePlayback: boolean;
   playbackProgress: number;
+  sweepAngleRad: number;
+  currentCellRisk: number;
   activeTool: EditTool;
   onCellClick: (pos: GridPos) => void;
 }
@@ -103,17 +108,170 @@ function samplePolyline(
   return null;
 }
 
+function samplePathByStep(
+  pts: GridPos[],
+  stepFloat: number,
+  ox: number,
+  oy: number,
+  cellPx: number
+): { x: number; y: number; gx: number; gy: number; angle: number } | null {
+  if (pts.length < 2) return null;
+  const maxStep = pts.length - 1;
+  const clamped = Math.max(0, Math.min(maxStep, stepFloat));
+  const i0 = Math.min(maxStep - 1, Math.floor(clamped));
+  const u = clamped - i0;
+  const gx = pts[i0].x + u * (pts[i0 + 1].x - pts[i0].x);
+  const gy = pts[i0].y + u * (pts[i0 + 1].y - pts[i0].y);
+
+  // Smooth tangent over a ±1.5 step lookahead window so UAV banks smoothly
+  const backIdx = Math.max(0, i0 - 1);
+  const fwdIdx = Math.min(maxStep, i0 + 2);
+  const dx = pts[fwdIdx].x - pts[backIdx].x;
+  const dy = pts[fwdIdx].y - pts[backIdx].y;
+  const angle =
+    Math.hypot(dx, dy) > 1e-6
+      ? Math.atan2(dy, dx)
+      : Math.atan2(pts[i0 + 1].y - pts[i0].y, pts[i0 + 1].x - pts[i0].x);
+
+  return {
+    x: ox + (gx + 0.5) * cellPx,
+    y: oy + (gy + 0.5) * cellPx,
+    gx,
+    gy,
+    angle,
+  };
+}
+
+function tracePolylinePrefixByArc(
+  ctx: CanvasRenderingContext2D,
+  pts: GridPos[],
+  progress: number,
+  ox: number,
+  oy: number,
+  cellPx: number
+): void {
+  if (pts.length < 2) return;
+  const cum: number[] = [0];
+  let total = 0;
+  for (let i = 1; i < pts.length; i += 1) {
+    total += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    cum.push(total);
+  }
+  if (total < 1e-6) return;
+
+  const target = Math.max(0, Math.min(1, progress)) * total;
+  ctx.beginPath();
+  ctx.moveTo(ox + (pts[0].x + 0.5) * cellPx, oy + (pts[0].y + 0.5) * cellPx);
+  for (let i = 1; i < pts.length; i += 1) {
+    if (cum[i] < target) {
+      ctx.lineTo(ox + (pts[i].x + 0.5) * cellPx, oy + (pts[i].y + 0.5) * cellPx);
+    } else {
+      const segLen = Math.max(1e-6, cum[i] - cum[i - 1]);
+      const u = Math.max(0, Math.min(1, (target - cum[i - 1]) / segLen));
+      const gx = pts[i - 1].x + u * (pts[i].x - pts[i - 1].x);
+      const gy = pts[i - 1].y + u * (pts[i].y - pts[i - 1].y);
+      ctx.lineTo(ox + (gx + 0.5) * cellPx, oy + (gy + 0.5) * cellPx);
+      break;
+    }
+  }
+}
+
+function tracePolylinePrefixByStep(
+  ctx: CanvasRenderingContext2D,
+  pts: GridPos[],
+  stepFloat: number,
+  ox: number,
+  oy: number,
+  cellPx: number
+): void {
+  if (pts.length < 2) return;
+  const maxStep = pts.length - 1;
+  const clamped = Math.max(0, Math.min(maxStep, stepFloat));
+  const i0 = Math.min(maxStep - 1, Math.floor(clamped));
+  const u = clamped - i0;
+
+  ctx.beginPath();
+  ctx.moveTo(ox + (pts[0].x + 0.5) * cellPx, oy + (pts[0].y + 0.5) * cellPx);
+  for (let i = 1; i <= i0; i += 1) {
+    ctx.lineTo(ox + (pts[i].x + 0.5) * cellPx, oy + (pts[i].y + 0.5) * cellPx);
+  }
+  const gx = pts[i0].x + u * (pts[i0 + 1].x - pts[i0].x);
+  const gy = pts[i0].y + u * (pts[i0 + 1].y - pts[i0].y);
+  ctx.lineTo(ox + (gx + 0.5) * cellPx, oy + (gy + 0.5) * cellPx);
+}
+
+function tracePolylineSuffixByStep(
+  ctx: CanvasRenderingContext2D,
+  pts: GridPos[],
+  stepFloat: number,
+  ox: number,
+  oy: number,
+  cellPx: number
+): void {
+  if (pts.length < 2) return;
+  const maxStep = pts.length - 1;
+  const clamped = Math.max(0, Math.min(maxStep, stepFloat));
+  const i0 = Math.min(maxStep - 1, Math.floor(clamped));
+  const u = clamped - i0;
+  const gx = pts[i0].x + u * (pts[i0 + 1].x - pts[i0].x);
+  const gy = pts[i0].y + u * (pts[i0 + 1].y - pts[i0].y);
+
+  ctx.beginPath();
+  ctx.moveTo(ox + (gx + 0.5) * cellPx, oy + (gy + 0.5) * cellPx);
+  for (let i = i0 + 1; i < pts.length; i += 1) {
+    ctx.lineTo(ox + (pts[i].x + 0.5) * cellPx, oy + (pts[i].y + 0.5) * cellPx);
+  }
+}
+
+function drawLockReticle(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  severe: boolean
+): void {
+  const col = severe ? '#ef4444' : '#f59e0b';
+  const r = 13;
+  const tick = 4;
+  ctx.save();
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  // Four minimalist tactical corner brackets
+  ctx.moveTo(x - r, y - r + tick);
+  ctx.lineTo(x - r, y - r);
+  ctx.lineTo(x - r + tick, y - r);
+
+  ctx.moveTo(x + r - tick, y - r);
+  ctx.lineTo(x + r, y - r);
+  ctx.lineTo(x + r, y - r + tick);
+
+  ctx.moveTo(x + r, y + r - tick);
+  ctx.lineTo(x + r, y + r);
+  ctx.lineTo(x + r - tick, y + r);
+
+  ctx.moveTo(x - r + tick, y + r);
+  ctx.lineTo(x - r, y + r);
+  ctx.lineTo(x - r, y + r - tick);
+  ctx.stroke();
+  ctx.restore();
+}
+
 export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
   map,
   waypoints,
   primaryPath,
   smoothedPath,
   preflightPath = [],
+  preflightSmoothedPath = [],
   exploredNodes = [],
   replanEvents = [],
   flightProfile,
   isSimulationMode,
+  isPlaying,
+  isLivePlayback,
   playbackProgress,
+  sweepAngleRad,
+  currentCellRisk,
   activeTool,
   onCellClick,
 }) => {
@@ -237,8 +395,21 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
         }
       }
 
-      // 4. Smooth 180-ray vector LOS radar visibility polygons
-      for (const radar of map.radar_polygons) {
+      // Causal simulation step index along the discrete flight path
+      const totalSteps = Math.max(1, primaryPath.length - 1);
+      const currentStepFloat = playbackProgress * totalSteps;
+      const radarActive = (radar: MapGeometry['radar_polygons'][number]): boolean => {
+        if (!isLivePlayback || !isSimulationMode) return true;
+        const trig = radar.trigger_step ?? -1;
+        if (!radar.is_popup || trig < 0) return true;
+        return currentStepFloat >= trig;
+      };
+
+      // 4. Smooth 180-ray vector LOS radar visibility polygons (causal pop-up reveal + LOS-clipped sweep)
+      for (let rIdx = 0; rIdx < map.radar_polygons.length; rIdx += 1) {
+        const radar = map.radar_polygons[rIdx];
+        if (!radarActive(radar)) continue;
+
         const rcx = ox + (radar.x + 0.5) * cellPx;
         const rcy = oy + (radar.y + 0.5) * cellPx;
         const rPx = radar.radius * cellPx;
@@ -261,13 +432,14 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
         ctx.stroke();
         ctx.restore();
 
-        // LOS visibility polygon fill
+        // LOS visibility polygon fill (+ live LOS-clipped radar sweep while flying)
         if (radar.poly.length >= 3) {
           const grad = ctx.createRadialGradient(rcx, rcy, 0, rcx, rcy, rPx);
           grad.addColorStop(0, `rgba(${rgb}, ${isEw ? 0.26 : 0.34})`);
           grad.addColorStop(0.55, `rgba(${rgb}, ${isEw ? 0.1 : 0.14})`);
           grad.addColorStop(1, `rgba(${rgb}, 0.01)`);
 
+          ctx.save();
           ctx.beginPath();
           ctx.moveTo(ox + radar.poly[0][0] * cellPx, oy + radar.poly[0][1] * cellPx);
           for (let i = 1; i < radar.poly.length; i += 1) {
@@ -279,6 +451,41 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
           ctx.strokeStyle = `rgba(${rgb}, 0.42)`;
           ctx.lineWidth = 0.9;
           ctx.stroke();
+
+          if (isPlaying) {
+            ctx.clip();
+            const phase = sweepAngleRad + rIdx * 1.35;
+            ctx.beginPath();
+            ctx.moveTo(rcx, rcy);
+            ctx.arc(rcx, rcy, rPx, phase - 0.28, phase, false);
+            ctx.closePath();
+            ctx.fillStyle = `rgba(${rgb}, 0.14)`;
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.moveTo(rcx, rcy);
+            ctx.lineTo(rcx + Math.cos(phase) * rPx, rcy + Math.sin(phase) * rPx);
+            ctx.strokeStyle = `rgba(${rgb}, 0.45)`;
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Crisp tactical acquisition ring the moment a hidden pop-up SAM turns on
+        const trig = radar.trigger_step ?? -1;
+        if (isLivePlayback && radar.is_popup && trig >= 0) {
+          const dtSteps = currentStepFloat - trig;
+          if (dtSteps >= 0 && dtSteps < 6.5) {
+            const p = dtSteps / 6.5;
+            ctx.save();
+            ctx.strokeStyle = `rgba(${rgb}, ${(1 - p) * 0.78})`;
+            ctx.lineWidth = 1.25;
+            ctx.beginPath();
+            ctx.arc(rcx, rcy, Math.max(6, rPx * (0.15 + 0.85 * p)), 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
         }
       }
 
@@ -305,6 +512,7 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
       const kmPerCell = flightProfile.cell_size_m / 1000;
       ctx.font = '500 9.5px "Geist Mono", ui-monospace, monospace';
       for (const radar of map.radar_polygons) {
+        if (!radarActive(radar)) continue;
         const rcx = ox + (radar.x + 0.5) * cellPx;
         const rcy = oy + (radar.y + 0.5) * cellPx;
         const isEw = radar.id.startsWith('EW') || radar.id.startsWith('JAM');
@@ -327,58 +535,104 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
         const tx = Math.max(ox + 4, Math.min(ox + mapW - tw - 4, rcx + 8));
         const ty = Math.max(oy + 4, Math.min(oy + mapH - 18, rcy - 17));
         ctx.fillStyle = 'rgba(9, 9, 11, 0.9)';
-        ctx.strokeStyle = '#27272a';
+        ctx.strokeStyle = radar.is_popup ? '#f59e0b' : '#27272a';
         ctx.lineWidth = 0.9;
         ctx.fillRect(tx, ty, tw, 15);
         ctx.strokeRect(tx, ty, tw, 15);
-        ctx.fillStyle = '#a1a1aa';
+        ctx.fillStyle = radar.is_popup ? '#fafafa' : '#a1a1aa';
         ctx.fillText(tag, tx + 5, ty + 10.5);
       }
 
-      // 7. Pre-flight dashed path (Pop-Up simulation mode)
-      if (isSimulationMode && preflightPath.length >= 2) {
-        ctx.save();
-        ctx.setLineDash([5, 4]);
-        ctx.strokeStyle = 'rgba(113, 113, 122, 0.85)';
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        preflightPath.forEach((p, idx) => {
-          const px = ox + (p.x + 0.5) * cellPx;
-          const py = oy + (p.y + 0.5) * cellPx;
-          if (idx === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        });
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      // 8. Discrete A* grid trace
-      if (primaryPath.length >= 2) {
-        ctx.save();
-        const hasSmooth = smoothedPath.length >= 2;
-        if (hasSmooth) ctx.setLineDash([2, 3]);
-        ctx.strokeStyle = hasSmooth ? 'rgba(59, 130, 246, 0.45)' : '#fafafa';
-        ctx.lineWidth = hasSmooth ? 1.3 : 2.1;
-        ctx.beginPath();
-        primaryPath.forEach((p, idx) => {
-          const px = ox + (p.x + 0.5) * cellPx;
-          const py = oy + (p.y + 0.5) * cellPx;
-          if (idx === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        });
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      // 9. Crisp primary/smoothed UAV flight trajectory
+      // 7–9. Causal trajectory rendering (live flight vs full mission overview)
       const activePts = smoothedPath.length >= 2 ? smoothedPath : primaryPath;
       const routeColor = isSimulationMode ? '#10b981' : '#fafafa';
-      if (activePts.length >= 2) {
-        // Dark contrast halo
-        ctx.strokeStyle = 'rgba(9, 9, 11, 0.72)';
-        ctx.lineWidth = 4.2;
+      const triggeredEvents = isLivePlayback
+        ? replanEvents.filter((evt) => currentStepFloat >= evt.step_index)
+        : replanEvents;
+
+      if (isLivePlayback && isSimulationMode && primaryPath.length >= 2) {
+        // LIVE CAUSAL POP-UP SIMULATION PLAYBACK
+        const hasTriggered = triggeredEvents.length > 0;
+        if (!hasTriggered) {
+          // Before pop-up activates: show remaining anticipated pre-flight plan ahead of UAV
+          const anticipated =
+            preflightSmoothedPath.length >= 2 ? preflightSmoothedPath : preflightPath;
+          if (anticipated.length >= 2) {
+            ctx.save();
+            ctx.setLineDash([4, 4]);
+            ctx.strokeStyle = 'rgba(250, 250, 250, 0.36)';
+            ctx.lineWidth = 1.7;
+            ctx.beginPath();
+            anticipated.forEach((p, idx) => {
+              const px = ox + (p.x + 0.5) * cellPx;
+              const py = oy + (p.y + 0.5) * cellPx;
+              if (idx === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            });
+            ctx.stroke();
+            ctx.restore();
+          }
+        } else {
+          // After pop-up activates: show abandoned blind pre-flight corridor + live evasive route ahead
+          if (preflightPath.length >= 2) {
+            ctx.save();
+            ctx.setLineDash([5, 4]);
+            ctx.strokeStyle = 'rgba(113, 113, 122, 0.85)';
+            ctx.lineWidth = 1.7;
+            ctx.beginPath();
+            preflightPath.forEach((p, idx) => {
+              const px = ox + (p.x + 0.5) * cellPx;
+              const py = oy + (p.y + 0.5) * cellPx;
+              if (idx === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            });
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          ctx.save();
+          ctx.setLineDash([4, 3]);
+          ctx.strokeStyle = 'rgba(16, 185, 129, 0.52)';
+          ctx.lineWidth = 1.8;
+          tracePolylineSuffixByStep(ctx, primaryPath, currentStepFloat, ox, oy, cellPx);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Solid flown trail up to UAV's live airborne position
+        ctx.save();
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
+        ctx.strokeStyle = 'rgba(9, 9, 11, 0.72)';
+        ctx.lineWidth = 4.2;
+        tracePolylinePrefixByStep(ctx, primaryPath, currentStepFloat, ox, oy, cellPx);
+        ctx.stroke();
+        ctx.strokeStyle = routeColor;
+        ctx.lineWidth = 2.3;
+        ctx.stroke();
+        ctx.restore();
+
+        // Live airborne UAV silhouette locked to currentStepFloat
+        const uavSample = samplePathByStep(primaryPath, currentStepFloat, ox, oy, cellPx);
+        if (uavSample) {
+          if (currentCellRisk > 0.05) {
+            drawLockReticle(ctx, uavSample.x, uavSample.y, currentCellRisk >= 1.8);
+          }
+          drawUavSilhouette(
+            ctx,
+            uavSample.x,
+            uavSample.y,
+            uavSample.angle,
+            routeColor,
+            Math.max(0.85, Math.min(1.15, cellPx / 14.5))
+          );
+        }
+      } else if (isLivePlayback && activePts.length >= 2) {
+        // LIVE FLIGHT PLAYBACK IN MISSION PLAN / COMPARE MODE
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = 'rgba(250, 250, 250, 0.34)';
+        ctx.lineWidth = 1.7;
         ctx.beginPath();
         activePts.forEach((p, idx) => {
           const px = ox + (p.x + 0.5) * cellPx;
@@ -387,28 +641,104 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
           else ctx.lineTo(px, py);
         });
         ctx.stroke();
+        ctx.restore();
 
-        // Crisp vector stroke
+        // Solid flown prefix up to playbackProgress
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = 'rgba(9, 9, 11, 0.72)';
+        ctx.lineWidth = 4.2;
+        tracePolylinePrefixByArc(ctx, activePts, playbackProgress, ox, oy, cellPx);
+        ctx.stroke();
         ctx.strokeStyle = routeColor;
         ctx.lineWidth = 2.3;
         ctx.stroke();
+        ctx.restore();
 
-        // Animated UAV aircraft icon
         const uavSample = samplePolyline(activePts, playbackProgress, ox, oy, cellPx);
         if (uavSample) {
+          if (currentCellRisk > 0.05) {
+            drawLockReticle(ctx, uavSample.x, uavSample.y, currentCellRisk >= 1.8);
+          }
           drawUavSilhouette(
             ctx,
             uavSample.x,
             uavSample.y,
             uavSample.angle,
             routeColor,
-            Math.max(0.8, Math.min(1.1, cellPx / 15))
+            Math.max(0.85, Math.min(1.15, cellPx / 14.5))
           );
+        }
+      } else {
+        // FULL MISSION OVERVIEW / COMPLETED SORTIE (identical to reference Blueprint design)
+        if (isSimulationMode && preflightPath.length >= 2) {
+          ctx.save();
+          ctx.setLineDash([5, 4]);
+          ctx.strokeStyle = 'rgba(113, 113, 122, 0.85)';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          preflightPath.forEach((p, idx) => {
+            const px = ox + (p.x + 0.5) * cellPx;
+            const py = oy + (p.y + 0.5) * cellPx;
+            if (idx === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          });
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        if (primaryPath.length >= 2) {
+          ctx.save();
+          const hasSmooth = smoothedPath.length >= 2;
+          if (hasSmooth) ctx.setLineDash([2, 3]);
+          ctx.strokeStyle = hasSmooth ? 'rgba(59, 130, 246, 0.45)' : '#fafafa';
+          ctx.lineWidth = hasSmooth ? 1.3 : 2.1;
+          ctx.beginPath();
+          primaryPath.forEach((p, idx) => {
+            const px = ox + (p.x + 0.5) * cellPx;
+            const py = oy + (p.y + 0.5) * cellPx;
+            if (idx === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          });
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        if (activePts.length >= 2) {
+          ctx.strokeStyle = 'rgba(9, 9, 11, 0.72)';
+          ctx.lineWidth = 4.2;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          activePts.forEach((p, idx) => {
+            const px = ox + (p.x + 0.5) * cellPx;
+            const py = oy + (p.y + 0.5) * cellPx;
+            if (idx === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          });
+          ctx.stroke();
+
+          ctx.strokeStyle = routeColor;
+          ctx.lineWidth = 2.3;
+          ctx.stroke();
+
+          const uavSample = samplePolyline(activePts, playbackProgress, ox, oy, cellPx);
+          if (uavSample) {
+            drawUavSilhouette(
+              ctx,
+              uavSample.x,
+              uavSample.y,
+              uavSample.angle,
+              routeColor,
+              Math.max(0.8, Math.min(1.1, cellPx / 15))
+            );
+          }
         }
       }
 
-      // 10. Replan alert markers
-      for (const evt of replanEvents) {
+      // 10. Replan alert markers (only revealed causally once UAV reaches trigger step)
+      for (const evt of triggeredEvents) {
         const ex = ox + (evt.x + 0.5) * cellPx;
         const ey = oy + (evt.y + 0.5) * cellPx;
         ctx.save();
@@ -547,11 +877,16 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
     primaryPath,
     smoothedPath,
     preflightPath,
+    preflightSmoothedPath,
     exploredNodes,
     replanEvents,
     flightProfile,
     isSimulationMode,
+    isPlaying,
+    isLivePlayback,
     playbackProgress,
+    sweepAngleRad,
+    currentCellRisk,
   ]);
 
   const handleClick = (event: React.MouseEvent<HTMLCanvasElement>): void => {
@@ -578,7 +913,14 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
       />
       {activeTool !== 'inspect' && (
         <div className="pointer-events-none absolute bottom-3 left-14 rounded-[2px] border border-[#27272a] bg-[#111113]/95 px-2.5 py-1 text-[11px] text-[#a1a1aa] font-tabular">
-          Active tool: <span className="font-semibold text-[#fafafa] uppercase">{activeTool}</span> — click map to apply live C++20 replan
+          Active tool:{' '}
+          <span className="font-semibold text-[#fafafa] uppercase">
+            {isSimulationMode && activeTool === 'radar' ? 'POP-UP RADAR' : activeTool}
+          </span>{' '}
+          —{' '}
+          {isSimulationMode && activeTool === 'radar'
+            ? 'click map to trigger live mid-flight ambush replan'
+            : 'click map to apply live C++20 replan'}
         </div>
       )}
     </div>

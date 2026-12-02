@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Crosshair,
   Download,
@@ -23,6 +23,7 @@ import type {
   ScenarioListItem,
   SceneSpec,
   SimulateResponse,
+  StepTelemetry,
 } from './types/engine';
 
 type WorkspaceMode = 'plan' | 'compare' | 'simulate';
@@ -38,6 +39,50 @@ const DEFAULT_CONFIG: RunConfig = {
   compare: false,
 };
 
+function formatClock(totalSeconds: number): string {
+  const sec = Math.max(0, Math.round(totalSeconds));
+  const mins = Math.floor(sec / 60);
+  const rem = sec % 60;
+  return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+}
+
+function sampleStepTelemetry(
+  steps: StepTelemetry[] | undefined,
+  progress: number
+): StepTelemetry | null {
+  if (!steps || steps.length === 0) return null;
+  if (steps.length === 1) return steps[0];
+  const clamped = Math.max(0, Math.min(1, progress));
+  const idxFloat = clamped * (steps.length - 1);
+  const i0 = Math.min(steps.length - 2, Math.floor(idxFloat));
+  const u = idxFloat - i0;
+  const a = steps[i0];
+  const b = steps[i0 + 1];
+  return {
+    d: a.d + u * (b.d - a.d),
+    t: a.t + u * (b.t - a.t),
+    f: a.f + u * (b.f - a.f),
+    s: a.s + u * (b.s - a.s),
+    r: a.r + u * (b.r - a.r),
+  };
+}
+
+function computeClosestPathRatio(path: GridPos[], target: GridPos): number {
+  if (path.length < 2) return 0.3;
+  let bestIdx = 0;
+  let bestDistSq = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < path.length; i += 1) {
+    const dx = path[i].x - target.x;
+    const dy = path[i].y - target.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bestDistSq) {
+      bestDistSq = d2;
+      bestIdx = i;
+    }
+  }
+  return bestIdx / (path.length - 1);
+}
+
 export const App: React.FC = () => {
   const [engineInfo, setEngineInfo] = useState<PingResponse | null>(null);
   const [scenarios, setScenarios] = useState<ScenarioListItem[]>([]);
@@ -46,6 +91,7 @@ export const App: React.FC = () => {
   const [config, setConfig] = useState<RunConfig>(DEFAULT_CONFIG);
   const [mode, setMode] = useState<WorkspaceMode>('plan');
   const [activeTool, setActiveTool] = useState<EditTool>('inspect');
+  const [isSceneCustomized, setIsSceneCustomized] = useState<boolean>(false);
 
   const [planResult, setPlanResult] = useState<PlanResponse | null>(null);
   const [simResult, setSimResult] = useState<SimulateResponse | null>(null);
@@ -53,7 +99,10 @@ export const App: React.FC = () => {
   const [exportNotice, setExportNotice] = useState<string | null>(null);
 
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [hasLaunched, setHasLaunched] = useState<boolean>(false);
   const [playback, setPlayback] = useState<number>(0.48);
+  const [sweepAngle, setSweepAngle] = useState<number>(0);
+  const scrubberRef = useRef<HTMLDivElement | null>(null);
 
   // Boot native C++20 sidecar engine & list built-in scenarios
   useEffect(() => {
@@ -110,11 +159,17 @@ export const App: React.FC = () => {
           const res = await api.simulate(scene, effectiveConfig);
           if (!cancelled) {
             setSimResult(res);
+            if (res.status !== 'Found') {
+              setErrorMsg(`No valid route (${res.status}) — adjust NFZ or Start/Goal positions.`);
+            }
           }
         } else {
           const res = await api.plan(scene, effectiveConfig);
           if (!cancelled) {
             setPlanResult(res);
+            if (res.status !== 'Found') {
+              setErrorMsg(`No valid route (${res.status}) — adjust NFZ or Start/Goal positions.`);
+            }
           }
         }
       } catch (err: unknown) {
@@ -129,17 +184,22 @@ export const App: React.FC = () => {
     };
   }, [scene, config, mode]);
 
-  // Smooth 60fps UAV playback animation
+  // Real-time 60fps causal UAV flight simulation loop (stops cleanly on arrival at Goal G)
   useEffect(() => {
     if (!isPlaying) return;
     let rafId = 0;
     let last = performance.now();
     const tick = (now: number): void => {
-      const dt = (now - last) / 1000;
+      const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
+      setSweepAngle((a) => (a + dt * 1.65) % (Math.PI * 2));
       setPlayback((prev) => {
-        const next = prev + dt * 0.14;
-        return next > 1 ? 0 : next;
+        const next = prev + dt * 0.085;
+        if (next >= 1) {
+          setIsPlaying(false);
+          return 1;
+        }
+        return next;
       });
       rafId = requestAnimationFrame(tick);
     };
@@ -147,27 +207,124 @@ export const App: React.FC = () => {
     return () => cancelAnimationFrame(rafId);
   }, [isPlaying]);
 
-  const handleLoadScenario = useCallback(async (scenarioPath: string) => {
-    const api = window.uavEngine;
-    if (!api) return;
-    setSelectedScenarioPath(scenarioPath);
-    try {
-      const loaded = await api.loadScenario(scenarioPath);
-      setScene(loaded.scenario);
-      setConfig((prev) => ({ ...prev, risk_weight: loaded.scenario.default_risk_weight }));
-      if (loaded.scenario.popup_threats.length > 0) {
-        setMode('simulate');
-      } else if (mode === 'simulate') {
-        setMode('plan');
+  const handleLoadScenario = useCallback(
+    async (scenarioPath: string, forceSimulate = false) => {
+      const api = window.uavEngine;
+      if (!api) return;
+      setSelectedScenarioPath(scenarioPath);
+      try {
+        const loaded = await api.loadScenario(scenarioPath);
+        setScene(loaded.scenario);
+        setIsSceneCustomized(false);
+        setConfig((prev) => ({ ...prev, risk_weight: loaded.scenario.default_risk_weight }));
+        if (forceSimulate || loaded.scenario.popup_threats.length > 0) {
+          setMode('simulate');
+          setHasLaunched(true);
+          setPlayback(0);
+          setIsPlaying(true);
+        } else {
+          if (mode === 'simulate') {
+            setMode('plan');
+          }
+          setIsPlaying(false);
+          setHasLaunched(false);
+          setPlayback(0.48);
+        }
+      } catch (err: unknown) {
+        setErrorMsg(err instanceof Error ? err.message : String(err));
       }
+    },
+    [mode]
+  );
+
+  const handleModeChange = useCallback(
+    (nextMode: WorkspaceMode) => {
+      if (nextMode === 'simulate') {
+        if (!isSceneCustomized && scene && scene.popup_threats.length === 0) {
+          const popupScenario = scenarios.find((s) => s.has_popups);
+          if (popupScenario) {
+            void handleLoadScenario(popupScenario.path, true);
+            return;
+          }
+        }
+        setMode('simulate');
+        setHasLaunched(true);
+        setPlayback(0);
+        setIsPlaying(true);
+        return;
+      }
+
+      setMode(nextMode);
+      setIsPlaying(false);
+      setHasLaunched(false);
       setPlayback(0.48);
-    } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : String(err));
+    },
+    [handleLoadScenario, isSceneCustomized, scene, scenarios]
+  );
+
+  const handleTogglePlay = useCallback(() => {
+    if (isPlaying) {
+      setIsPlaying(false);
+      return;
     }
-  }, [mode]);
+    if (!hasLaunched || playback >= 0.99) {
+      setPlayback(0);
+      setHasLaunched(true);
+    }
+    setIsPlaying(true);
+  }, [hasLaunched, isPlaying, playback]);
+
+  const handleScrub = useCallback((clientX: number) => {
+    const bar = scrubberRef.current;
+    if (!bar) return;
+    const rect = bar.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    setHasLaunched(true);
+    setPlayback(ratio);
+  }, []);
 
   const handleCellClick = useCallback(
     (pos: GridPos) => {
+      setIsSceneCustomized(true);
+      if (activeTool === 'radar' && mode === 'simulate') {
+        const refPath = simResult?.initial_path ?? planResult?.path ?? [];
+        const isMidFlight = hasLaunched && playback > 0.04 && playback < 0.9;
+        const trigger = isMidFlight
+          ? Math.max(0.05, Math.min(0.88, playback))
+          : Math.max(0.1, Math.min(0.78, computeClosestPathRatio(refPath, pos) - 0.14));
+
+        setScene((prev) => {
+          if (!prev) return prev;
+          const id = `POPUP-${prev.popup_threats.length + 1}`;
+          return {
+            ...prev,
+            popup_threats: [
+              ...prev.popup_threats,
+              {
+                trigger,
+                threat: {
+                  id,
+                  x: pos.x,
+                  y: pos.y,
+                  radius: 8.5,
+                  intensity: 6.5,
+                  falloff: 'gaussian',
+                  masked: true,
+                },
+              },
+            ],
+          };
+        });
+
+        if (!isMidFlight) {
+          setHasLaunched(true);
+          setPlayback(0);
+          setIsPlaying(true);
+        }
+        return;
+      }
+
       setScene((prev) => {
         if (!prev) return prev;
         if (activeTool === 'radar') {
@@ -212,7 +369,7 @@ export const App: React.FC = () => {
         return prev;
       });
     },
-    [activeTool]
+    [activeTool, hasLaunched, mode, planResult?.path, playback, simResult?.initial_path]
   );
 
   const handleExportSvg = async (): Promise<void> => {
@@ -234,8 +391,34 @@ export const App: React.FC = () => {
   const activeRuntimeUs = mode === 'simulate' ? simResult?.runtime_us ?? 0 : planResult?.runtime_us ?? 0;
   const activeExpanded =
     mode === 'simulate' ? simResult?.nodes_expanded ?? 0 : planResult?.nodes_expanded ?? 0;
+  const activeSteps =
+    mode === 'simulate' ? simResult?.step_telemetry : planResult?.step_telemetry;
 
-  const survivePct = activeTelemetry?.survival_probability_pct ?? 100;
+  const isLivePlayback = hasLaunched && (isPlaying || playback < 0.995);
+  const liveStep = useMemo(
+    () => (isLivePlayback ? sampleStepTelemetry(activeSteps, playback) : null),
+    [activeSteps, isLivePlayback, playback]
+  );
+
+  const simTotalSteps = Math.max(1, (simResult?.flown_path.length ?? 1) - 1);
+  const hasTriggeredAnyPopup =
+    mode === 'simulate' &&
+    (simResult?.replan_events ?? []).some(
+      (evt) => !isLivePlayback || playback * simTotalSteps >= evt.step_index
+    );
+
+  const displayDistanceKm = liveStep
+    ? liveStep.d
+    : activeTelemetry?.smoothed_distance_km ?? null;
+  const displayTimeText = liveStep ? formatClock(liveStep.t) : activeTelemetry?.ete ?? '—';
+  const displaySurvivePct = liveStep
+    ? liveStep.s
+    : activeTelemetry?.survival_probability_pct ?? null;
+  const displayFuelPct = liveStep
+    ? liveStep.f
+    : activeTelemetry?.fuel_remaining_pct ?? null;
+
+  const survivePct = displaySurvivePct ?? 100;
   const surviveTone =
     survivePct >= 88 ? 'text-[#10b981]' : survivePct >= 65 ? 'text-[#f59e0b]' : 'text-[#ef4444]';
 
@@ -271,7 +454,7 @@ export const App: React.FC = () => {
             <button
               key={m}
               type="button"
-              onClick={() => setMode(m)}
+              onClick={() => handleModeChange(m)}
               className={`btn-tactile rounded-[2px] px-3 py-1 font-medium capitalize ${
                 mode === m
                   ? 'bg-[#27272a] text-[#fafafa]'
@@ -292,7 +475,7 @@ export const App: React.FC = () => {
           )}
           <button
             type="button"
-            onClick={() => setIsPlaying((p) => !p)}
+            onClick={handleTogglePlay}
             className="btn-tactile flex items-center gap-1.5 rounded-[3px] border border-[#27272a] bg-[#16161a] px-2.5 py-1 text-[11.5px] font-medium text-[#fafafa] hover:border-[#3f3f46]"
           >
             {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
@@ -541,10 +724,68 @@ export const App: React.FC = () => {
             <section className="flex-1 p-3.5">
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-[10px] font-semibold tracking-wider text-[#71717a] uppercase font-tabular">
-                  Threat Emitters ({scene.threats.length})
+                  Threat Emitters ({scene.threats.length + scene.popup_threats.length})
                 </span>
               </div>
               <div className="space-y-1.5">
+                {scene.popup_threats.map((pt, idx) => (
+                  <div
+                    key={`popup-${pt.threat.id}-${idx}`}
+                    className="flex items-center justify-between rounded-[2px] border border-[#f59e0b]/40 bg-[#09090b] px-2.5 py-1.5 text-[11px]"
+                  >
+                    <div>
+                      <div className="flex items-center gap-1.5 font-medium text-[#e4e4e7] font-tabular">
+                        <span>{pt.threat.id}</span>
+                        <span className="rounded-[2px] border border-[#f59e0b]/50 bg-[#f59e0b]/15 px-1 py-0 text-[8.5px] text-[#fcd34d]">
+                          POP {Math.round(pt.trigger * 100)}%
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-[#71717a] font-tabular">
+                        ({pt.threat.x},{pt.threat.y}) · R={pt.threat.radius.toFixed(1)} · I=
+                        {pt.threat.intensity.toFixed(1)}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsSceneCustomized(true);
+                          setScene((s) => {
+                            if (!s) return s;
+                            const next = [...s.popup_threats];
+                            next[idx] = {
+                              ...next[idx],
+                              threat: { ...next[idx].threat, masked: !next[idx].threat.masked },
+                            };
+                            return { ...s, popup_threats: next };
+                          });
+                        }}
+                        className={`rounded-[2px] border px-1.5 py-0.5 text-[9.5px] font-tabular ${
+                          pt.threat.masked
+                            ? 'border-[#3b82f6]/60 bg-[#3b82f6]/15 text-[#93c5fd]'
+                            : 'border-[#27272a] text-[#71717a]'
+                        }`}
+                      >
+                        LOS
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${pt.threat.id}`}
+                        onClick={() => {
+                          setIsSceneCustomized(true);
+                          setScene((s) =>
+                            s
+                              ? { ...s, popup_threats: s.popup_threats.filter((_, i) => i !== idx) }
+                              : s
+                          );
+                        }}
+                        className="text-[#71717a] hover:text-[#ef4444]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
                 {scene.threats.map((t, idx) => (
                   <div
                     key={`${t.id}-${idx}`}
@@ -559,14 +800,15 @@ export const App: React.FC = () => {
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                          setIsSceneCustomized(true);
                           setScene((s) => {
                             if (!s) return s;
                             const next = [...s.threats];
                             next[idx] = { ...next[idx], masked: !next[idx].masked };
                             return { ...s, threats: next };
-                          })
-                        }
+                          });
+                        }}
                         className={`rounded-[2px] border px-1.5 py-0.5 text-[9.5px] font-tabular ${
                           t.masked
                             ? 'border-[#3b82f6]/60 bg-[#3b82f6]/15 text-[#93c5fd]'
@@ -578,11 +820,12 @@ export const App: React.FC = () => {
                       <button
                         type="button"
                         aria-label={`Remove ${t.id}`}
-                        onClick={() =>
+                        onClick={() => {
+                          setIsSceneCustomized(true);
                           setScene((s) =>
                             s ? { ...s, threats: s.threats.filter((_, i) => i !== idx) } : s
-                          )
-                        }
+                          );
+                        }}
                         className="text-[#71717a] hover:text-[#ef4444]"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -621,6 +864,9 @@ export const App: React.FC = () => {
                   : planResult?.smoothed_path ?? []
               }
               preflightPath={mode === 'simulate' ? simResult?.initial_path ?? [] : []}
+              preflightSmoothedPath={
+                mode === 'simulate' ? simResult?.initial_smoothed_path ?? [] : []
+              }
               exploredNodes={mode === 'simulate' ? [] : planResult?.explored_nodes ?? []}
               replanEvents={mode === 'simulate' ? simResult?.replan_events ?? [] : []}
               flightProfile={
@@ -635,7 +881,11 @@ export const App: React.FC = () => {
                 }
               }
               isSimulationMode={mode === 'simulate'}
+              isPlaying={isPlaying}
+              isLivePlayback={isLivePlayback}
               playbackProgress={playback}
+              sweepAngleRad={sweepAngle}
+              currentCellRisk={liveStep?.r ?? 0}
               activeTool={activeTool}
               onCellClick={handleCellClick}
             />
@@ -674,14 +924,49 @@ export const App: React.FC = () => {
             </div>
           )}
 
+          {/* Hairline Interactive Flight Timeline Scrubber (zero visual clutter) */}
+          <div
+            ref={scrubberRef}
+            role="slider"
+            aria-label="Flight simulation progress"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(playback * 100)}
+            tabIndex={0}
+            onClick={(e) => handleScrub(e.clientX)}
+            onMouseMove={(e) => {
+              if (e.buttons === 1) handleScrub(e.clientX);
+            }}
+            className="relative h-[3px] shrink-0 cursor-pointer bg-[#27272a]"
+          >
+            <div
+              className="h-full transition-[width] duration-75"
+              style={{
+                width: `${(hasLaunched ? playback : 1) * 100}%`,
+                backgroundColor: mode === 'simulate' ? '#10b981' : '#3b82f6',
+              }}
+            />
+            {mode === 'simulate' &&
+              (simResult?.replan_events ?? []).map((evt, idx) => (
+                <span
+                  key={`${evt.threat_id}-${idx}`}
+                  title={`Pop-up ${evt.threat_id}`}
+                  className="pointer-events-none absolute top-0 h-full w-[3px] bg-[#f59e0b]"
+                  style={{
+                    left: `${Math.min(99, (evt.step_index / simTotalSteps) * 100)}%`,
+                  }}
+                />
+              ))}
+          </div>
+
           {/* Unified Hairline Telemetry Ribbon */}
-          <footer className="grid shrink-0 grid-cols-6 divide-x divide-[#27272a] border-t border-[#27272a] bg-[#111113]">
+          <footer className="grid shrink-0 grid-cols-6 divide-x divide-[#27272a] bg-[#111113]">
             <div className="px-3.5 py-2.5">
               <div className="text-[9px] tracking-wider text-[#71717a] uppercase font-tabular">
                 Distance
               </div>
               <div className="text-[14px] font-semibold text-[#fafafa] font-tabular">
-                {activeTelemetry ? `${activeTelemetry.smoothed_distance_km.toFixed(2)} km` : '—'}
+                {displayDistanceKm !== null ? `${displayDistanceKm.toFixed(2)} km` : '—'}
               </div>
             </div>
             <div className="px-3.5 py-2.5">
@@ -689,7 +974,7 @@ export const App: React.FC = () => {
                 Flight Time (ETE)
               </div>
               <div className="text-[14px] font-semibold text-[#fafafa] font-tabular">
-                {activeTelemetry?.ete ?? '—'}
+                {displayTimeText}
               </div>
             </div>
             <div className="px-3.5 py-2.5">
@@ -697,8 +982,8 @@ export const App: React.FC = () => {
                 {mode === 'simulate' ? 'Replanned P(Survive)' : 'P(Survive)'}
               </div>
               <div className={`text-[14px] font-semibold font-tabular ${surviveTone}`}>
-                {activeTelemetry ? `${activeTelemetry.survival_probability_pct.toFixed(1)}%` : '—'}
-                {mode === 'simulate' && simResult && (
+                {displaySurvivePct !== null ? `${displaySurvivePct.toFixed(1)}%` : '—'}
+                {mode === 'simulate' && simResult && hasTriggeredAnyPopup && (
                   <span className="ml-1.5 text-[10px] text-[#71717a]">
                     (blind {simResult.baseline_survive_pct.toFixed(1)}%)
                   </span>
@@ -710,7 +995,7 @@ export const App: React.FC = () => {
                 Fuel Remaining
               </div>
               <div className="text-[14px] font-semibold text-[#fafafa] font-tabular">
-                {activeTelemetry ? `${activeTelemetry.fuel_remaining_pct.toFixed(1)}%` : '—'}
+                {displayFuelPct !== null ? `${displayFuelPct.toFixed(1)}%` : '—'}
               </div>
             </div>
             <div className="px-3.5 py-2.5">
