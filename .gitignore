@@ -2,6 +2,11 @@
 build/
 out/
 cmake-build-*/
+desktop/node_modules/
+desktop/dist/
+desktop/dist-electron/
+desktop/release/
+desktop/resources/engine/
 
 # Generated runtime artifacts (keep committed docs/assets/*.svg)
 outputs/

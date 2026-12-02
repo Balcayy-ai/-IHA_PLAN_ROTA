@@ -1,0 +1,61 @@
+name: Desktop App Release (.exe / .dmg / .AppImage)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  package-desktop:
+    name: Package ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows (.exe NSIS + Portable)
+            os: windows-latest
+            package_script: package:win
+          - name: macOS (.dmg + .zip)
+            os: macos-latest
+            package_script: package:mac
+          - name: Linux (.AppImage)
+            os: ubuntu-latest
+            package_script: package:linux
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Build Native C++20 Engine (Release)
+        run: >
+          cmake -S . -B build/release
+          -DCMAKE_BUILD_TYPE=Release
+          -DUAV_PLANNER_BUILD_TESTS=OFF
+          && cmake --build build/release --config Release --parallel
+
+      - name: Install Desktop Dependencies & Build Installer
+        working-directory: desktop
+        run: |
+          npm ci
+          npm run typecheck
+          npm run ${{ matrix.package_script }}
+
+      - name: Upload Packaged Installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: uav-mission-studio-${{ runner.os }}
+          path: |
+            desktop/release/*.exe
+            desktop/release/*.dmg
+            desktop/release/*.zip
+            desktop/release/*.AppImage
+          if-no-files-found: error

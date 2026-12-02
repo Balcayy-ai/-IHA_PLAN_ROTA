@@ -1,0 +1,79 @@
+@import "tailwindcss";
+
+:root {
+  --surface-canvas: #09090b;
+  --surface-panel: #111113;
+  --surface-raised: #16161a;
+  --border-subtle: #27272a;
+  --border-strong: #3f3f46;
+  --text-primary: #fafafa;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --intent-primary: #3b82f6;
+  --intent-hostile: #ef4444;
+  --intent-alert: #f59e0b;
+  --intent-safe: #10b981;
+  --ease-out-ui: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background-color: var(--surface-canvas);
+  color: var(--text-primary);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.font-tabular {
+  font-family: "Geist Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.drag-region {
+  -webkit-app-region: drag;
+}
+
+.no-drag {
+  -webkit-app-region: no-drag;
+}
+
+.btn-tactile {
+  transition:
+    transform 150ms var(--ease-out-ui),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.btn-tactile:active {
+  transform: scale(0.97);
+}
+
+input[type="range"].blueprint-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 2px;
+  background: #27272a;
+  outline: none;
+}
+
+input[type="range"].blueprint-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: #fafafa;
+  border: 1px solid #09090b;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-tactile {
+    transition: none;
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "name": "uav-mission-studio",
+  "version": "1.0.0",
+  "description": "Installable Desktop Tactical UAV Path Planning & Threat-Avoidance Simulator backed by the native C++20 engine",
+  "author": "Balcayy-ai",
+  "license": "MIT",
+  "main": "dist-electron/main.js",
+  "scripts": {
+    "dev:renderer": "vite",
+    "build:electron": "tsc -p tsconfig.electron.json",
+    "build:renderer": "tsc --noEmit && vite build",
+    "build": "npm run build:electron && npm run build:renderer",
+    "start": "npm run build && electron .",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit",
+    "prepare:engine": "node scripts/stage-engine.mjs",
+    "package:mac": "npm run build && npm run prepare:engine && electron-builder --mac",
+    "package:win": "npm run build && npm run prepare:engine && electron-builder --win",
+    "package:linux": "npm run build && npm run prepare:engine && electron-builder --linux",
+    "package:dir": "npm run build && npm run prepare:engine && electron-builder --dir"
+  },
+  "dependencies": {
+    "lucide-react": "^0.475.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.9",
+    "@types/node": "^22.13.5",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8",
+    "tailwindcss": "^4.0.9",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.0"
+  }
+}

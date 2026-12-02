@@ -13,7 +13,8 @@
 | **Ortalama Rota Süresi** | **`< 22 ms`** (`500x500` A\* Octile: `21.42 ms`, Weighted A\*: `12.62 ms`) · **`< 4 ms`** (`200x200` A\* Octile: `3.29 ms`) |
 | **Gerçekçi Fizik & Radar** | Topografik yükselti, yönlü rüzgar enerjisi ($k_{\text{wind}} \ge 1$), yakıt bütçesi, dağ arkası **LOS radar gölgeleme**, havada **Pop-Up SAM yeniden planlama** |
 | **50-Vaka Kalibrasyon** | **5 rejim × 10 senaryo = 50 görev** (`440` C++20 koşusu), `40/40` `A* == Dijkstra` doğrulaması, ortalama **`+%78.3`** hayatta kalma artışı (`%15.4 → %93.7`) |
-| **Test Çerçevesi** | **GoogleTest (v1.15.2) + CTest** — 30 birim, sınır & simülasyon testi (`UBSan` + CI `ASan/UBSan`) |
+| **Test Çerçevesi** | **GoogleTest (v1.15.2) + CTest** — 32 birim, sınır, simülasyon & RPC testi (`UBSan` + CI `ASan/UBSan`) |
+| **Masaüstü Uygulaması** | **UAV Mission Studio** (`desktop/` — Electron + React + Strict TypeScript + C++20 Sidecar IPC, `.app`/`.dmg` & Windows `.exe` paketleme) |
 
 > **English Summary:** A zero-dependency modern **C++20** tactical UAV mission-planning core (`uav_planner_core`), CLI, and simulation script suite implementing **A\***, **Dijkstra**, and bounded-suboptimal **Weighted A\*** over topographic 2D theaters up to **500×500 (250,000 cells)** with **`< 22 ms`** average optimal runtime. Models No-Fly Zones (NFZ), elevation ridges with operational ceiling cutoffs, obstacle safety buffers, **terrain-masked radar LOS shadowing**, superposed `Gaussian`/`Inverse-Square`/`Linear` SAM fields, no-corner-cutting 8-way kinematics, multi-waypoint ISR sorties, Supercover DDA trajectory smoothing, **GoogleTest/CTest** verification, and Ground Control Station (GCS) **SVG / JSON / ANSI** rendering.
 
@@ -118,6 +119,27 @@ cmake --build --preset release
 ctest --preset release --output-on-failure
 ```
 
+### Masaüstü Uygulaması (`UAV Mission Studio` — `.app` / `.dmg` / `.exe`)
+
+`desktop/` klasörü, doğrudan derlenmiş **C++20** motorunu (`uav_planner_cli --engine-rpc` kalıcı NDJSON yan süreci) kullanarak milisaniye altı canlı rota planlama, fareyle radar/NFZ/waypoint düzenleme, rüzgar ve $\lambda$/$w$ ayarı, canlı İHA uçuş oynatma ve tek tıkla vektörel SVG dışa aktarım sunan kurulabilir masaüstü uygulamasını içerir:
+
+```bash
+# 1. Yerel C++20 motorunu Release modda derle
+cmake --preset release && cmake --build --preset release
+
+# 2. Masaüstü uygulamasını başlat
+cd desktop
+npm install
+npm start
+
+# 3. Kurulabilir paket üret (macOS .dmg/.app · Windows .exe NSIS/Portable · Linux .AppImage)
+npm run package:mac    # macOS (.dmg + .zip)
+npm run package:win    # Windows (.exe kurulum + portable .exe)
+npm run package:linux  # Linux (.AppImage)
+```
+
+*(Ayrıca `.github/workflows/desktop-release.yml` iş akışı `v*` etiketi veya manuel tetikleme ile Windows `.exe`, macOS `.dmg` ve Linux `.AppImage` kurulum dosyalarını otomatik üretir.)*
+
 ### Otomasyon ve Simülasyon Betikleri (`scripts/`)
 
 | Betik | Görev |
@@ -166,12 +188,14 @@ python3 scripts/generate_realistic_scenarios.py \
 │   ├── core/                          # GridPos, Cell, ThreatSource, GridMap, CostModel, FlightTelemetry
 │   ├── algorithms/                    # Heuristics, IPathPlanner, AStar, Dijkstra, PathSmoother, MissionPlanner
 │   ├── sim/                           # DynamicMissionSimulator (closed-loop wind/fuel/pop-up replanning)
-│   └── io/                            # ScenarioLoader, TerminalVisualizer, SvgExporter, JsonExporter
+│   ├── app/                           # EngineRpcServer (kalıcı stdin/stdout NDJSON GUI köprüsü)
+│   └── io/                            # MiniJson, ScenarioLoader, TerminalVisualizer, SvgExporter, JsonExporter
 ├── src/                               # Kütüphane implementasyonları + uav_planner_cli (main.cpp)
+├── desktop/                           # Kurulabilir Electron + React + TypeScript masaüstü uygulaması (.app/.exe)
 ├── scenarios/                         # 6 adet gerçekçi taktik görev senaryosu (.scenario)
 ├── scripts/                           # Prosedürel senaryo, 50-vaka kalibrasyon, GCS SVG vitrin & doğrulama betikleri
-├── tests/                             # 30 adet GoogleTest birim, sınır & simülasyon testi
-└── docs/                              # Mimari, Big-O, 50-vaka kalibrasyon raporu & GCS SVG görselleri
+├── tests/                             # 32 adet GoogleTest birim, sınır, simülasyon & RPC testi
+└── docs/                              # Mimari, Big-O, Design System, 50-vaka kalibrasyon raporu & SVG görselleri
 ```
 
 ---

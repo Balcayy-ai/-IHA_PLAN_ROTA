@@ -1,0 +1,31 @@
+appId: com.balcayy.uav-mission-studio
+productName: UAV Mission Studio
+copyright: Copyright © 2026 Balcayy-ai
+directories:
+  output: release
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
+extraResources:
+  - from: resources/engine
+    to: engine
+  - from: ../scenarios
+    to: scenarios
+mac:
+  category: public.app-category.developer-tools
+  target:
+    - dmg
+    - zip
+win:
+  target:
+    - nsis
+    - portable
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+linux:
+  target:
+    - AppImage
+  category: Science
