@@ -14,6 +14,7 @@
 #include "uav_planner/algorithms/dijkstra_planner.hpp"
 #include "uav_planner/algorithms/mission_planner.hpp"
 #include "uav_planner/algorithms/path_smoother.hpp"
+#include "uav_planner/app/engine_rpc.hpp"
 #include "uav_planner/core/flight_telemetry.hpp"
 #include "uav_planner/core/grid_map.hpp"
 #include "uav_planner/io/json_exporter.hpp"
@@ -41,6 +42,7 @@ struct CliOptions {
   bool compare{false};
   bool benchmark{false};
   bool simulate{false};
+  bool engine_rpc{false};
   std::vector<double> risk_sweep;
   std::string export_svg;
   std::string export_compare_svg;
@@ -70,6 +72,7 @@ void print_help(std::ostream& os) {
      << "  --risk-sweep <w1,w2,...>     Run Pareto distance-vs-risk sweep over risk weights\n"
      << "  --benchmark                  Run multi-scale Big-O benchmark (25x25 to 500x500)\n"
      << "  --simulate                   Run closed-loop flight sim with mid-flight pop-up threats\n"
+     << "  --engine-rpc                 Run persistent NDJSON RPC worker on stdin/stdout for GUI\n"
      << "  --export-svg <file>          Export tactical GCS vector SVG map\n"
      << "  --export-compare-svg <file>  Export side-by-side Dijkstra vs A* comparison SVG\n"
      << "  --export-pareto-svg <file>   Export 3-profile (Fast/Balanced/Stealth) overlay SVG\n"
@@ -140,6 +143,8 @@ CliOptions parse_args(int argc, char* argv[]) {
       opts.benchmark = true;
     } else if (arg == "--simulate") {
       opts.simulate = true;
+    } else if (arg == "--engine-rpc") {
+      opts.engine_rpc = true;
     } else if (arg == "--risk-sweep") {
       opts.risk_sweep = parse_double_list(require_value(i, arg));
     } else if (arg == "--export-svg") {
@@ -278,6 +283,9 @@ int main(int argc, char* argv[]) {
     if (opts.show_version) {
       std::cout << "uav_planner_cli v" << engine_version() << '\n';
       return 0;
+    }
+    if (opts.engine_rpc) {
+      return EngineRpcServer::run_stdio_loop();
     }
     if (opts.benchmark) {
       run_scaling_benchmark();

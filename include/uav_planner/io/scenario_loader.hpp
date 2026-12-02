@@ -11,12 +11,45 @@
 
 namespace uav_planner {
 
+struct NoFlyRectSpec {
+  int x_min{0};
+  int y_min{0};
+  int x_max{0};
+  int y_max{0};
+};
+
+struct NoFlyCircleSpec {
+  GridPos center{0, 0};
+  double radius{0.0};
+};
+
+struct ElevationHillSpec {
+  GridPos center{0, 0};
+  double radius{0.0};
+  double peak_m{0.0};
+  double climb_cost{0.0};
+  double ceiling_nfz_m{0.0};
+};
+
+struct ElevationRidgeSpec {
+  GridPos p1{0, 0};
+  GridPos p2{0, 0};
+  double width{0.0};
+  double peak_m{0.0};
+  double climb_cost{0.0};
+  double ceiling_nfz_m{0.0};
+};
+
 struct MissionScenario {
   std::string name{"Unnamed Tactical Scenario"};
   std::string description;
   GridMap map{1, 1};
   std::vector<GridPos> waypoints;  ///< waypoints.front() = start, waypoints.back() = goal
   std::vector<PopupThreatEvent> popup_threats;
+  std::vector<NoFlyRectSpec> nfz_rects;
+  std::vector<NoFlyCircleSpec> nfz_circles;
+  std::vector<ElevationHillSpec> elevation_hills;
+  std::vector<ElevationRidgeSpec> elevation_ridges;
   int obstacle_clearance{0};
   double default_risk_weight{3.0};
   FlightProfile flight_profile{};

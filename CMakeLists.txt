@@ -64,10 +64,12 @@ add_library(uav_planner_core STATIC
   src/algorithms/path_smoother.cpp
   src/algorithms/mission_planner.cpp
   src/sim/mission_simulator.cpp
+  src/io/mini_json.cpp
   src/io/scenario_loader.cpp
   src/io/terminal_visualizer.cpp
   src/io/svg_exporter.cpp
   src/io/json_exporter.cpp
+  src/app/engine_rpc.cpp
 )
 add_library(uav_planner::core ALIAS uav_planner_core)
 
@@ -123,6 +125,7 @@ if(UAV_PLANNER_BUILD_TESTS)
     tests/test_mission_smoother.cpp
     tests/test_scenario_io.cpp
     tests/test_simulation.cpp
+    tests/test_engine_rpc.cpp
   )
   set_target_properties(
     uav_planner_tests
@@ -140,3 +143,25 @@ if(UAV_PLANNER_BUILD_TESTS)
   )
   gtest_discover_tests(uav_planner_tests DISCOVERY_TIMEOUT 30)
 endif()
+
+# Native install & CPack distribution configuration
+include(GNUInstallDirs)
+install(TARGETS uav_planner_cli RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(DIRECTORY scenarios DESTINATION ${CMAKE_INSTALL_DATADIR}/uav_path_planner)
+
+set(CPACK_PACKAGE_NAME "UAVPathPlannerEngine")
+set(CPACK_PACKAGE_VENDOR "Balcayy-ai")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY
+    "C++20 UAV Path Planning & Threat-Avoidance Engine (A* / Dijkstra / Dynamic Simulator)")
+set(CPACK_PACKAGE_VERSION_MAJOR ${PROJECT_VERSION_MAJOR})
+set(CPACK_PACKAGE_VERSION_MINOR ${PROJECT_VERSION_MINOR})
+set(CPACK_PACKAGE_VERSION_PATCH ${PROJECT_VERSION_PATCH})
+set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
+if(WIN32)
+  set(CPACK_GENERATOR "ZIP;NSIS")
+elseif(APPLE)
+  set(CPACK_GENERATOR "TGZ;ZIP")
+else()
+  set(CPACK_GENERATOR "TGZ")
+endif()
+include(CPack)

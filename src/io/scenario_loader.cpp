@@ -11,35 +11,6 @@ namespace uav_planner {
 
 namespace {
 
-struct RectSpec {
-  int x_min{0};
-  int y_min{0};
-  int x_max{0};
-  int y_max{0};
-};
-
-struct CircleSpec {
-  GridPos center{0, 0};
-  double radius{0.0};
-};
-
-struct HillSpec {
-  GridPos center{0, 0};
-  double radius{0.0};
-  double peak_m{0.0};
-  double climb_cost{0.0};
-  double ceiling_nfz_m{0.0};
-};
-
-struct RidgeSpec {
-  GridPos p1{0, 0};
-  GridPos p2{0, 0};
-  double width{0.0};
-  double peak_m{0.0};
-  double climb_cost{0.0};
-  double ceiling_nfz_m{0.0};
-};
-
 std::string trim(std::string_view view) {
   const std::size_t first = view.find_first_not_of(" \t\r\n");
   if (first == std::string_view::npos) {
@@ -72,10 +43,10 @@ MissionScenario ScenarioLoader::load_from_string(std::string_view content) {
   std::optional<GridPos> start;
   std::optional<GridPos> goal;
   std::vector<GridPos> intermediate_waypoints;
-  std::vector<RectSpec> nfz_rects;
-  std::vector<CircleSpec> nfz_circles;
-  std::vector<HillSpec> elevation_hills;
-  std::vector<RidgeSpec> elevation_ridges;
+  std::vector<NoFlyRectSpec> nfz_rects;
+  std::vector<NoFlyCircleSpec> nfz_circles;
+  std::vector<ElevationHillSpec> elevation_hills;
+  std::vector<ElevationRidgeSpec> elevation_ridges;
   std::vector<ThreatSource> threats;
   std::vector<PopupThreatEvent> popup_threats;
   int clearance = 0;
@@ -185,7 +156,7 @@ MissionScenario ScenarioLoader::load_from_string(std::string_view content) {
       }
       popup_threats.push_back(std::move(evt));
     } else if (keyword == "elevation_hill") {
-      HillSpec hill;
+      ElevationHillSpec hill;
       if (!(tokens >> hill.center.x >> hill.center.y >> hill.radius >> hill.peak_m) ||
           hill.radius <= 0.0 || hill.peak_m < 0.0) {
         throw std::runtime_error(
@@ -197,7 +168,7 @@ MissionScenario ScenarioLoader::load_from_string(std::string_view content) {
       }
       elevation_hills.push_back(hill);
     } else if (keyword == "elevation_ridge") {
-      RidgeSpec ridge;
+      ElevationRidgeSpec ridge;
       if (!(tokens >> ridge.p1.x >> ridge.p1.y >> ridge.p2.x >> ridge.p2.y >> ridge.width >>
             ridge.peak_m) ||
           ridge.width <= 0.0 || ridge.peak_m < 0.0) {
@@ -235,14 +206,14 @@ MissionScenario ScenarioLoader::load_from_string(std::string_view content) {
       }
       intermediate_waypoints.push_back(GridPos{x, y});
     } else if (keyword == "nfz_rect") {
-      RectSpec rect;
+      NoFlyRectSpec rect;
       if (!(tokens >> rect.x_min >> rect.y_min >> rect.x_max >> rect.y_max)) {
         throw std::runtime_error("Line " + std::to_string(line_no) +
                                  ": invalid 'nfz_rect <x1> <y1> <x2> <y2>' directive.");
       }
       nfz_rects.push_back(rect);
     } else if (keyword == "nfz_circle") {
-      CircleSpec circle;
+      NoFlyCircleSpec circle;
       if (!(tokens >> circle.center.x >> circle.center.y >> circle.radius) || circle.radius < 0.0) {
         throw std::runtime_error("Line " + std::to_string(line_no) +
                                  ": invalid 'nfz_circle <cx> <cy> <radius>' directive.");
@@ -328,6 +299,10 @@ MissionScenario ScenarioLoader::load_from_string(std::string_view content) {
       std::move(map),
       std::move(waypoints),
       std::move(popup_threats),
+      std::move(nfz_rects),
+      std::move(nfz_circles),
+      std::move(elevation_hills),
+      std::move(elevation_ridges),
       clearance,
       default_risk_weight,
       flight_profile,
