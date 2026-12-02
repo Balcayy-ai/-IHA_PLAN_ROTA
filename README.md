@@ -21,7 +21,7 @@
 
 ## Taktik Yer Kontrol İstasyonu (GCS) Çıktı Vitrini
 
-Aşağıdaki tüm vektörel `.svg` görseller sıfır harici grafik kütüphanesiyle doğrudan C++20 motoru ve `scripts/` analiz hattı tarafından üretilmiştir.
+Aşağıdaki tüm vektörel `.svg` görseller sıfır harici grafik kütüphanesiyle doğrudan C++20 motoru ve `scripts/` analiz hattı tarafından **Palantir Blueprint × Anduril Lattice × Vercel Geist** tasarım diliyle üretilmiştir ([tasarım sistemi & token sözleşmesi](docs/DESIGN_SYSTEM.md)).
 
 ### 1. Dağ Arkası Radar Gölgeleme (Terrain-Masked Stealth Sızma)
 
