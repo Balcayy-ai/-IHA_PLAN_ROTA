@@ -7,12 +7,33 @@
 #include <iomanip>
 #include <sstream>
 #include <string>
+#include <tuple>
+#include <utility>
 
 namespace uav_planner {
 
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
+
+// Design Tokens — Neutral Obsidian / Palantir Blueprint / Anduril Lattice / Vercel Geist
+constexpr const char* kCanvasBg = "#09090b";
+constexpr const char* kSurface = "#111113";
+constexpr const char* kBorderSubtle = "#27272a";
+constexpr const char* kBorderStrong = "#3f3f46";
+constexpr const char* kTextPrimary = "#fafafa";
+constexpr const char* kTextSecondary = "#a1a1aa";
+constexpr const char* kTextMuted = "#71717a";
+
+constexpr const char* kIntentRoute = "#fafafa";
+constexpr const char* kIntentPrimary = "#3b82f6";   // Blueprint Blue
+constexpr const char* kIntentHostile = "#ef4444";   // Signal Vermilion
+constexpr const char* kIntentAlert = "#f59e0b";     // Precision Amber
+constexpr const char* kIntentSafe = "#10b981";      // Restrained Emerald
+constexpr const char* kIntentPreflight = "#71717a"; // Muted Neutral
+
+constexpr const char* kFontSans = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+constexpr const char* kFontMono = "'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace";
 
 std::string xml_escape(std::string_view input) {
   std::string out;
@@ -42,105 +63,102 @@ std::string xml_escape(std::string_view input) {
   return out;
 }
 
-std::string rgb_hex(int r, int g, int b) {
-  std::ostringstream oss;
-  oss << '#' << std::hex << std::setfill('0') << std::setw(2) << std::clamp(r, 0, 255)
-      << std::setw(2) << std::clamp(g, 0, 255) << std::setw(2) << std::clamp(b, 0, 255);
-  return oss.str();
-}
-
-/// Military topographic dark relief colormap: valley -> foothills -> highlands -> ridge peak.
-std::string elevation_fill(double normalized_elev) {
-  const double t = std::clamp(normalized_elev, 0.0, 1.0);
-  if (t < 0.35) {
-    const double u = t / 0.35;
-    return rgb_hex(static_cast<int>(std::round(11.0 + 11.0 * u)),
-                   static_cast<int>(std::round(22.0 + 21.0 * u)),
-                   static_cast<int>(std::round(40.0 + 16.0 * u)));
+/// Restrained monochrome graphite relief bands for topographic elevation.
+const char* elevation_band_fill(double normalized_elev) {
+  if (normalized_elev < 0.25) {
+    return "#101114";
   }
-  if (t < 0.70) {
-    const double u = (t - 0.35) / 0.35;
-    return rgb_hex(static_cast<int>(std::round(22.0 + 24.0 * u)),
-                   static_cast<int>(std::round(43.0 + 24.0 * u)),
-                   static_cast<int>(std::round(56.0 + 14.0 * u)));
+  if (normalized_elev < 0.50) {
+    return "#14161a";
   }
-  const double u = (t - 0.70) / 0.30;
-  return rgb_hex(static_cast<int>(std::round(46.0 + 38.0 * u)),
-                 static_cast<int>(std::round(67.0 + 30.0 * u)),
-                 static_cast<int>(std::round(70.0 + 28.0 * u)));
-}
-
-std::string threat_rgba(double normalized) {
-  const double t = std::clamp(normalized, 0.0, 1.0);
-  int r = 0;
-  int g = 0;
-  int b = 0;
-  if (t < 0.45) {
-    const double u = t / 0.45;
-    r = static_cast<int>(std::round(245.0 * u + 234.0 * (1.0 - u)));
-    g = static_cast<int>(std::round(158.0 * u + 179.0 * (1.0 - u)));
-    b = static_cast<int>(std::round(11.0 * u + 8.0 * (1.0 - u)));
-  } else {
-    const double u = (t - 0.45) / 0.55;
-    r = static_cast<int>(std::round(239.0 * u + 245.0 * (1.0 - u)));
-    g = static_cast<int>(std::round(48.0 * u + 158.0 * (1.0 - u)));
-    b = static_cast<int>(std::round(68.0 * u + 11.0 * (1.0 - u)));
+  if (normalized_elev < 0.75) {
+    return "#191c22";
   }
-  const double alpha = 0.14 + 0.58 * std::pow(t, 0.82);
-  std::ostringstream oss;
-  oss << "rgba(" << r << ',' << g << ',' << b << ',' << std::fixed << std::setprecision(2) << alpha
-      << ')';
-  return oss.str();
+  return "#20242c";
 }
 
 const char* survivability_color(double pct) {
   if (pct >= 88.0) {
-    return "#34d399";
+    return kIntentSafe;
   }
   if (pct >= 65.0) {
-    return "#fbbf24";
+    return kIntentAlert;
   }
-  return "#f87171";
+  return kIntentHostile;
 }
 
 void write_svg_defs(std::ostringstream& svg) {
   svg << "  <defs>\n"
-      << "    <linearGradient id=\"bgGrad\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">\n"
-      << "      <stop offset=\"0%\" stop-color=\"#030816\"/>\n"
-      << "      <stop offset=\"100%\" stop-color=\"#071124\"/>\n"
-      << "    </linearGradient>\n"
-      << "    <linearGradient id=\"hudCard\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\">\n"
-      << "      <stop offset=\"0%\" stop-color=\"#0b1528\"/>\n"
-      << "      <stop offset=\"100%\" stop-color=\"#0f1d35\"/>\n"
-      << "    </linearGradient>\n"
-      << "    <pattern id=\"nfzHatch\" width=\"7\" height=\"7\" patternUnits=\"userSpaceOnUse\" "
+      << "    <pattern id=\"nfzHatch\" width=\"6\" height=\"6\" patternUnits=\"userSpaceOnUse\" "
          "patternTransform=\"rotate(45)\">\n"
-      << "      <rect width=\"7\" height=\"7\" fill=\"#2c101b\"/>\n"
-      << "      <line x1=\"0\" y1=\"0\" x2=\"0\" y2=\"7\" stroke=\"#fb7185\" stroke-width=\"1.8\" "
-         "stroke-opacity=\"0.7\"/>\n"
+      << "      <rect width=\"6\" height=\"6\" fill=\"#18181b\"/>\n"
+      << "      <line x1=\"0\" y1=\"0\" x2=\"0\" y2=\"6\" stroke=\"#ef4444\" stroke-width=\"1.1\" "
+         "stroke-opacity=\"0.55\"/>\n"
       << "    </pattern>\n"
-      << "    <pattern id=\"shadowHatch\" width=\"6\" height=\"6\" patternUnits=\"userSpaceOnUse\" "
-         "patternTransform=\"rotate(-45)\">\n"
-      << "      <rect width=\"6\" height=\"6\" fill=\"#06111e\" fill-opacity=\"0.42\"/>\n"
-      << "      <line x1=\"0\" y1=\"0\" x2=\"0\" y2=\"6\" stroke=\"#38bdf8\" stroke-width=\"0.9\" "
-         "stroke-opacity=\"0.18\"/>\n"
+      << "    <pattern id=\"bufferDots\" width=\"6\" height=\"6\" patternUnits=\"userSpaceOnUse\">\n"
+      << "      <circle cx=\"3\" cy=\"3\" r=\"0.75\" fill=\"#f59e0b\" fill-opacity=\"0.28\"/>\n"
       << "    </pattern>\n"
-      << "    <radialGradient id=\"radarSweepGrad\" cx=\"50%\" cy=\"50%\" r=\"50%\">\n"
-      << "      <stop offset=\"0%\" stop-color=\"#f87171\" stop-opacity=\"0.30\"/>\n"
-      << "      <stop offset=\"100%\" stop-color=\"#f87171\" stop-opacity=\"0.02\"/>\n"
+      << "    <radialGradient id=\"radarDomeGrad\" cx=\"50%\" cy=\"50%\" r=\"50%\">\n"
+      << "      <stop offset=\"0%\" stop-color=\"#ef4444\" stop-opacity=\"0.34\"/>\n"
+      << "      <stop offset=\"55%\" stop-color=\"#ef4444\" stop-opacity=\"0.14\"/>\n"
+      << "      <stop offset=\"100%\" stop-color=\"#ef4444\" stop-opacity=\"0.02\"/>\n"
       << "    </radialGradient>\n"
-      << "    <filter id=\"routeGlow\" x=\"-25%\" y=\"-25%\" width=\"150%\" height=\"150%\">\n"
-      << "      <feGaussianBlur stdDeviation=\"2.4\" result=\"blur\"/>\n"
-      << "      <feMerge>\n"
-      << "        <feMergeNode in=\"blur\"/>\n"
-      << "        <feMergeNode in=\"SourceGraphic\"/>\n"
-      << "      </feMerge>\n"
-      << "    </filter>\n"
+      << "    <radialGradient id=\"radarDomeSoft\" cx=\"50%\" cy=\"50%\" r=\"50%\">\n"
+      << "      <stop offset=\"0%\" stop-color=\"#f59e0b\" stop-opacity=\"0.24\"/>\n"
+      << "      <stop offset=\"60%\" stop-color=\"#f59e0b\" stop-opacity=\"0.09\"/>\n"
+      << "      <stop offset=\"100%\" stop-color=\"#f59e0b\" stop-opacity=\"0.01\"/>\n"
+      << "    </radialGradient>\n"
       << "  </defs>\n";
 }
 
-/// Builds a smooth quadratic-Bezier filleted SVG path string from discrete waypoints,
-/// approximating realistic fixed-wing UAV banking turns at each waypoint vertex.
+/// Computes a smooth 360-ray angular Line-of-Sight visibility polygon for a radar emitter.
+/// When `terrain_masked` is true, each ray marches in sub-cell steps and stops cleanly at the
+/// first NoFlyZone ridge cell, producing razor-sharp geometric radar shadows with zero pixelation.
+std::string build_radar_visibility_polygon(const GridMap& map,
+                                           const ThreatSource& threat,
+                                           int cell_px) {
+  constexpr int kRays = 240;
+  const double cx_grid = static_cast<double>(threat.center.x) + 0.5;
+  const double cy_grid = static_cast<double>(threat.center.y) + 0.5;
+  const double max_r = std::max(0.5, threat.radius);
+
+  std::ostringstream pts;
+  pts << std::fixed << std::setprecision(1);
+
+  for (int i = 0; i < kRays; ++i) {
+    const double angle = (2.0 * kPi * static_cast<double>(i)) / static_cast<double>(kRays);
+    const double dx = std::cos(angle);
+    const double dy = std::sin(angle);
+
+    double hit_r = max_r;
+    if (threat.terrain_masked) {
+      constexpr double kStep = 0.20;
+      for (double r = 0.6; r <= max_r; r += kStep) {
+        const int gx = static_cast<int>(std::floor(cx_grid + dx * r));
+        const int gy = static_cast<int>(std::floor(cy_grid + dy * r));
+        if (!map.is_in_bounds({gx, gy})) {
+          hit_r = r;
+          break;
+        }
+        if ((gx != threat.center.x || gy != threat.center.y) &&
+            map.at({gx, gy}).type == CellType::NoFlyZone) {
+          hit_r = r;
+          break;
+        }
+      }
+    }
+
+    const double px = (cx_grid + dx * hit_r) * static_cast<double>(cell_px);
+    const double py = (cy_grid + dy * hit_r) * static_cast<double>(cell_px);
+    if (i > 0) {
+      pts << ' ';
+    }
+    pts << px << ',' << py;
+  }
+  return pts.str();
+}
+
+/// Builds a smooth quadratic-Bezier filleted SVG path string from discrete waypoints.
 std::string build_filleted_flight_path(const std::vector<GridPos>& pts, int cell_px) {
   if (pts.size() < 2) {
     return {};
@@ -193,7 +211,7 @@ std::string build_filleted_flight_path(const std::vector<GridPos>& pts, int cell
   return d.str();
 }
 
-/// Draws a crisp fixed-wing tactical UAV silhouette oriented along heading_deg.
+/// Minimalist NATO/Lattice vector fixed-wing UAV marker (clean geometric silhouette, no glow).
 void render_uav_icon(std::ostringstream& svg,
                      double cx,
                      double cy,
@@ -201,16 +219,14 @@ void render_uav_icon(std::ostringstream& svg,
                      const std::string& color,
                      double scale = 1.0) {
   svg << "    <g transform=\"translate(" << std::fixed << std::setprecision(1) << cx << ',' << cy
-      << ") rotate(" << heading_deg << ") scale(" << scale << ")\" filter=\"url(#routeGlow)\">\n"
-      // Fuselage + swept wings + V-tail (pointing +X)
-      << "      <path d=\"M 11,0 L 3,-2 L -1,-12 L -3,-12 L -1,-2 L -8,-1.5 L -11,-5.5 L -12.5,-5.5 "
-         "L -10.5,0 L -12.5,5.5 L -11,5.5 L -8,1.5 L -1,2 L -3,12 L -1,12 L 3,2 Z\" "
-         "fill=\""
-      << color << "\" stroke=\"#020617\" stroke-width=\"1.1\" stroke-linejoin=\"round\"/>\n"
+      << ") rotate(" << heading_deg << ") scale(" << scale << ")\">\n"
+      << "      <path d=\"M 10,0 L 2.5,-1.8 L -1,-10.5 L -2.8,-10.5 L -1,-1.8 L -7.5,-1.2 L "
+         "-10.2,-4.8 L -11.5,-4.8 L -9.6,0 L -11.5,4.8 L -10.2,4.8 L -7.5,1.2 L -1,1.8 L "
+         "-2.8,10.5 L -1,10.5 L 2.5,1.8 Z\" fill=\""
+      << color << "\" stroke=\"#09090b\" stroke-width=\"1.2\" stroke-linejoin=\"round\"/>\n"
       << "    </g>\n";
 }
 
-/// Draws directional heading chevrons and a UAV icon along a trajectory.
 void render_trajectory_accents(std::ostringstream& svg,
                                const std::vector<GridPos>& pts,
                                int cell_px,
@@ -220,7 +236,6 @@ void render_trajectory_accents(std::ostringstream& svg,
     return;
   }
 
-  // Place a UAV aircraft near 45% along polyline arc length
   double total_len = 0.0;
   std::vector<double> cum_len(pts.size(), 0.0);
   for (std::size_t i = 1; i < pts.size(); ++i) {
@@ -252,21 +267,34 @@ void render_trajectory_accents(std::ostringstream& svg,
     return {0.0, 0.0, 0.0};
   };
 
-  // Directional chevrons at 22% and 76% of route
-  for (const double frac : {0.22, 0.76}) {
+  for (const double frac : {0.22, 0.78}) {
     const auto [cx, cy, ang] = sample_at(total_len * frac);
     svg << "    <g transform=\"translate(" << std::fixed << std::setprecision(1) << cx << ',' << cy
         << ") rotate(" << ang << ")\">\n"
-        << "      <polygon points=\"5,0 -3.5,-3.8 -1.5,0 -3.5,3.8\" fill=\"" << color
-        << "\" stroke=\"#020617\" stroke-width=\"0.7\"/>\n"
+        << "      <polygon points=\"4.5,0 -3.2,-3.2 -1.4,0 -3.2,3.2\" fill=\"" << color
+        << "\" stroke=\"#09090b\" stroke-width=\"0.7\"/>\n"
         << "    </g>\n";
   }
 
   if (draw_uav_aircraft) {
     const auto [ux, uy, uang] = sample_at(total_len * 0.48);
-    const double icon_scale = std::clamp(static_cast<double>(cell_px) / 16.0, 0.75, 1.15);
+    const double icon_scale = std::clamp(static_cast<double>(cell_px) / 16.5, 0.75, 1.05);
     render_uav_icon(svg, ux, uy, uang, color, icon_scale);
   }
+}
+
+void render_corner_fiducials(std::ostringstream& svg, int ox, int oy, int w, int h) {
+  constexpr int kLen = 8;
+  svg << "  <g stroke=\"" << kBorderStrong << "\" stroke-width=\"1.1\" fill=\"none\">\n"
+      << "    <path d=\"M " << ox << ',' << (oy + kLen) << " L " << ox << ',' << oy << " L "
+      << (ox + kLen) << ',' << oy << "\"/>\n"
+      << "    <path d=\"M " << (ox + w - kLen) << ',' << oy << " L " << (ox + w) << ',' << oy
+      << " L " << (ox + w) << ',' << (oy + kLen) << "\"/>\n"
+      << "    <path d=\"M " << ox << ',' << (oy + h - kLen) << " L " << ox << ',' << (oy + h)
+      << " L " << (ox + kLen) << ',' << (oy + h) << "\"/>\n"
+      << "    <path d=\"M " << (ox + w - kLen) << ',' << (oy + h) << " L " << (ox + w) << ','
+      << (oy + h) << " L " << (ox + w) << ',' << (oy + h - kLen) << "\"/>\n"
+      << "  </g>\n";
 }
 
 void render_km_rulers_and_compass(std::ostringstream& svg,
@@ -278,86 +306,89 @@ void render_km_rulers_and_compass(std::ostringstream& svg,
   const int map_w = map.width() * cell_px;
   const int map_h = map.height() * cell_px;
   const double km_per_cell = profile.cell_size_m / 1000.0;
+  const int tick_cells =
+      std::max(4, static_cast<int>(std::round(84.0 / static_cast<double>(cell_px))));
 
-  // Choose readable tick stride (~60-90 px apart)
-  const int tick_cells = std::max(4, static_cast<int>(std::round(72.0 / static_cast<double>(cell_px))));
-
-  svg << "  <g font-family=\"monospace\" font-size=\"9.5\" fill=\"#64748b\">\n";
+  svg << "  <g font-family=\"" << kFontMono << "\" font-size=\"9.5\" fill=\"" << kTextMuted
+      << "\">\n";
   for (int x = 0; x <= map.width(); x += tick_cells) {
     const int px = origin_x + x * cell_px;
     const double km = static_cast<double>(x) * km_per_cell;
     svg << "    <line x1=\"" << px << "\" y1=\"" << (origin_y - 4) << "\" x2=\"" << px << "\" y2=\""
-        << origin_y << "\" stroke=\"#475569\" stroke-width=\"1\"/>\n";
-    svg << "    <text x=\"" << px << "\" y=\"" << (origin_y - 7) << "\" text-anchor=\"middle\">"
+        << origin_y << "\" stroke=\"" << kBorderStrong << "\" stroke-width=\"1\"/>\n";
+    svg << "    <text x=\"" << px << "\" y=\"" << (origin_y - 8) << "\" text-anchor=\"middle\">"
         << std::fixed << std::setprecision(1) << km << "km</text>\n";
   }
   for (int y = 0; y <= map.height(); y += tick_cells) {
     const int py = origin_y + y * cell_px;
     const double km = static_cast<double>(y) * km_per_cell;
     svg << "    <line x1=\"" << (origin_x - 4) << "\" y1=\"" << py << "\" x2=\"" << origin_x
-        << "\" y2=\"" << py << "\" stroke=\"#475569\" stroke-width=\"1\"/>\n";
-    svg << "    <text x=\"" << (origin_x - 7) << "\" y=\"" << (py + 3)
-        << "\" text-anchor=\"end\">" << std::fixed << std::setprecision(1) << km << "</text>\n";
+        << "\" y2=\"" << py << "\" stroke=\"" << kBorderStrong << "\" stroke-width=\"1\"/>\n";
+    svg << "    <text x=\"" << (origin_x - 8) << "\" y=\"" << (py + 3) << "\" text-anchor=\"end\">"
+        << std::fixed << std::setprecision(1) << km << "</text>\n";
   }
   svg << "  </g>\n";
 
-  // Compact North Compass Rose (top-right inside map frame)
-  const int comp_x = origin_x + map_w - 24;
-  const int comp_y = origin_y + 24;
+  // Crisp architectural North indicator (top-right inside map)
+  const int comp_x = origin_x + map_w - 22;
+  const int comp_y = origin_y + 22;
   svg << "  <g transform=\"translate(" << comp_x << ',' << comp_y << ")\">\n"
-      << "    <circle cx=\"0\" cy=\"0\" r=\"16\" fill=\"#020617\" fill-opacity=\"0.72\" "
-         "stroke=\"#334155\" stroke-width=\"1\"/>\n"
-      << "    <polygon points=\"0,-11 3.5,2 0,-1 -3.5,2\" fill=\"#38bdf8\"/>\n"
-      << "    <polygon points=\"0,11 3.5,-2 0,1 -3.5,-2\" fill=\"#475569\"/>\n"
-      << "    <text x=\"0\" y=\"-12.5\" text-anchor=\"middle\" fill=\"#e2e8f0\" "
-         "font-family=\"monospace\" font-size=\"8\" font-weight=\"bold\">N</text>\n"
+      << "    <rect x=\"-13\" y=\"-13\" width=\"26\" height=\"26\" rx=\"2\" fill=\"" << kCanvasBg
+      << "\" fill-opacity=\"0.82\" stroke=\"" << kBorderSubtle << "\" stroke-width=\"1\"/>\n"
+      << "    <polygon points=\"0,-7 3,4 0,1.8 -3,4\" fill=\"" << kTextPrimary << "\"/>\n"
+      << "    <text x=\"0\" y=\"-8.2\" text-anchor=\"middle\" fill=\"" << kTextMuted
+      << "\" font-family=\"" << kFontMono << "\" font-size=\"6.8\" font-weight=\"600\">N</text>\n"
       << "  </g>\n";
 
-  // Ambient Wind Vector Pill (when wind is non-zero)
+  // Ambient wind badge (clean monochrome surface, sharp 2px radius)
   if (!profile.wind.is_calm()) {
     const double w_deg = std::atan2(profile.wind.vy_mps, profile.wind.vx_mps) * (180.0 / kPi);
-    const int wx = origin_x + map_w - 118;
-    const int wy = origin_y + 10;
+    const int wx = origin_x + map_w - 114;
+    const int wy = origin_y + 9;
     svg << "  <g>\n"
-        << "    <rect x=\"" << wx << "\" y=\"" << wy
-        << "\" width=\"72\" height=\"26\" rx=\"4\" fill=\"#020617\" fill-opacity=\"0.78\" "
-           "stroke=\"#38bdf8\" stroke-opacity=\"0.45\" stroke-width=\"0.9\"/>\n"
-        << "    <text x=\"" << (wx + 6) << "\" y=\"" << (wy + 10)
-        << "\" fill=\"#64748b\" font-family=\"monospace\" font-size=\"7.5\" "
-           "font-weight=\"bold\">WIND</text>\n"
-        << "    <text x=\"" << (wx + 6) << "\" y=\"" << (wy + 21)
-        << "\" fill=\"#7dd3fc\" font-family=\"monospace\" font-size=\"9.5\" font-weight=\"bold\">"
-        << std::fixed << std::setprecision(0) << profile.wind.speed_mps() << "m/s</text>\n"
-        << "    <g transform=\"translate(" << (wx + 56) << ',' << (wy + 14) << ") rotate("
+        << "    <rect x=\"" << wx << "\" y=\"" << wy << "\" width=\"72\" height=\"26\" rx=\"2\" "
+        << "fill=\"" << kCanvasBg << "\" fill-opacity=\"0.86\" stroke=\"" << kBorderSubtle
+        << "\" stroke-width=\"1\"/>\n"
+        << "    <text x=\"" << (wx + 6) << "\" y=\"" << (wy + 10) << "\" fill=\"" << kTextMuted
+        << "\" font-family=\"" << kFontMono << "\" font-size=\"7.2\" font-weight=\"600\">WIND</text>\n"
+        << "    <text x=\"" << (wx + 6) << "\" y=\"" << (wy + 21) << "\" fill=\"" << kTextPrimary
+        << "\" font-family=\"" << kFontMono << "\" font-size=\"9.5\" font-weight=\"600\">"
+        << std::fixed << std::setprecision(0) << profile.wind.speed_mps() << " m/s</text>\n"
+        << "    <g transform=\"translate(" << (wx + 58) << ',' << (wy + 13) << ") rotate("
         << std::setprecision(1) << w_deg << ")\">\n"
-        << "      <line x1=\"-7\" y1=\"0\" x2=\"6\" y2=\"0\" stroke=\"#38bdf8\" "
-           "stroke-width=\"1.6\"/>\n"
-        << "      <polygon points=\"8,0 2,-3.5 3.5,0 2,3.5\" fill=\"#38bdf8\"/>\n"
+        << "      <line x1=\"-6\" y1=\"0\" x2=\"5\" y2=\"0\" stroke=\"" << kTextSecondary
+        << "\" stroke-width=\"1.4\"/>\n"
+        << "      <polygon points=\"7,0 2,-3 3.2,0 2,3\" fill=\"" << kTextPrimary << "\"/>\n"
         << "    </g>\n"
         << "  </g>\n";
   }
 
-  // Physical Scale Bar (bottom-right inside map frame)
+  // Physical Scale Bar (bottom-right)
   const double bar_km = (map.width() * km_per_cell >= 8.0) ? 2.0 : 1.0;
-  const int bar_px = static_cast<int>(std::round((bar_km / km_per_cell) * static_cast<double>(cell_px)));
+  const int bar_px =
+      static_cast<int>(std::round((bar_km / km_per_cell) * static_cast<double>(cell_px)));
   if (bar_px >= 24 && bar_px <= map_w / 3) {
     const int bx = origin_x + map_w - bar_px - 14;
-    const int by = origin_y + map_h - 14;
+    const int by = origin_y + map_h - 12;
     svg << "  <g>\n"
         << "    <rect x=\"" << (bx - 6) << "\" y=\"" << (by - 15) << "\" width=\"" << (bar_px + 12)
-        << "\" height=\"22\" rx=\"3\" fill=\"#020617\" fill-opacity=\"0.72\" stroke=\"#334155\" "
-           "stroke-width=\"0.8\"/>\n"
+        << "\" height=\"20\" rx=\"2\" fill=\"" << kCanvasBg << "\" fill-opacity=\"0.84\" stroke=\""
+        << kBorderSubtle << "\" stroke-width=\"0.9\"/>\n"
         << "    <line x1=\"" << bx << "\" y1=\"" << by << "\" x2=\"" << (bx + bar_px) << "\" y2=\""
-        << by << "\" stroke=\"#e2e8f0\" stroke-width=\"2\"/>\n"
-        << "    <line x1=\"" << bx << "\" y1=\"" << (by - 4) << "\" x2=\"" << bx << "\" y2=\""
-        << (by + 2) << "\" stroke=\"#e2e8f0\" stroke-width=\"1.5\"/>\n"
-        << "    <line x1=\"" << (bx + bar_px) << "\" y1=\"" << (by - 4) << "\" x2=\""
-        << (bx + bar_px) << "\" y2=\"" << (by + 2) << "\" stroke=\"#e2e8f0\" stroke-width=\"1.5\"/>\n"
+        << by << "\" stroke=\"" << kTextSecondary << "\" stroke-width=\"1.5\"/>\n"
+        << "    <line x1=\"" << bx << "\" y1=\"" << (by - 3.5) << "\" x2=\"" << bx << "\" y2=\""
+        << (by + 1.5) << "\" stroke=\"" << kTextSecondary << "\" stroke-width=\"1.2\"/>\n"
+        << "    <line x1=\"" << (bx + bar_px) << "\" y1=\"" << (by - 3.5) << "\" x2=\""
+        << (bx + bar_px) << "\" y2=\"" << (by + 1.5) << "\" stroke=\"" << kTextSecondary
+        << "\" stroke-width=\"1.2\"/>\n"
         << "    <text x=\"" << (bx + bar_px / 2) << "\" y=\"" << (by - 5)
-        << "\" text-anchor=\"middle\" fill=\"#cbd5e1\" font-family=\"monospace\" font-size=\"9\">"
-        << std::fixed << std::setprecision(1) << bar_km << " km</text>\n"
+        << "\" text-anchor=\"middle\" fill=\"" << kTextSecondary << "\" font-family=\"" << kFontMono
+        << "\" font-size=\"8.5\">" << std::fixed << std::setprecision(1) << bar_km
+        << " km</text>\n"
         << "  </g>\n";
   }
+
+  render_corner_fiducials(svg, origin_x, origin_y, map_w, map_h);
 }
 
 void render_base_terrain_and_threats(std::ostringstream& svg,
@@ -368,39 +399,38 @@ void render_base_terrain_and_threats(std::ostringstream& svg,
                                      bool show_grid_lines,
                                      bool show_threat_rings,
                                      bool show_contours,
-                                     const FlightProfile& profile) {
+                                     const FlightProfile& profile,
+                                     std::string_view clip_suffix = "") {
   const int map_w = map.width() * cell_px;
   const int map_h = map.height() * cell_px;
-  const double max_threat = std::max(map.max_threat(), 1e-9);
   const double max_elev = map.max_elevation();
   const bool has_terrain = max_elev > 1.0;
 
-  // Clip map interior cleanly so radar circles/sweeps never spill outside map frame
-  const std::string clip_id = "mapClip_" + std::to_string(map_w) + "_" + std::to_string(map_h);
+  const std::string clip_id =
+      "mapClip_" + std::to_string(map_w) + "_" + std::to_string(map_h) + std::string(clip_suffix);
   svg << "    <clipPath id=\"" << clip_id << "\"><rect x=\"0\" y=\"0\" width=\"" << map_w
-      << "\" height=\"" << map_h << "\" rx=\"4\"/></clipPath>\n";
+      << "\" height=\"" << map_h << "\" rx=\"2\"/></clipPath>\n";
   svg << "    <rect x=\"0\" y=\"0\" width=\"" << map_w << "\" height=\"" << map_h
-      << "\" fill=\"#081120\" rx=\"4\"/>\n";
+      << "\" fill=\"#0c0c0f\" rx=\"2\"/>\n";
 
   svg << "    <g clip-path=\"url(#" << clip_id << ")\">\n";
 
-  // 1. Topographic elevation relief layer
+  // 1. Subtle monochrome topographic relief + crisp hairline elevation contours
   if (has_terrain) {
     for (int y = 0; y < map.height(); ++y) {
       for (int x = 0; x < map.width(); ++x) {
         const double elev = map.elevation_at({x, y});
-        if (elev > 15.0) {
+        if (elev > 180.0) {
           svg << "      <rect x=\"" << (x * cell_px) << "\" y=\"" << (y * cell_px) << "\" width=\""
               << cell_px << "\" height=\"" << cell_px << "\" fill=\""
-              << elevation_fill(elev / max_elev) << "\"/>\n";
+              << elevation_band_fill(elev / max_elev) << "\"/>\n";
         }
       }
     }
 
-    // Subtle elevation contour bands (every 350 m)
     if (show_contours && cell_px >= 10) {
-      constexpr double kContourStep = 350.0;
-      svg << "      <g stroke=\"#94a3b8\" stroke-opacity=\"0.20\" stroke-width=\"0.9\">\n";
+      constexpr double kContourStep = 400.0;
+      svg << "      <g stroke=\"#52525b\" stroke-opacity=\"0.35\" stroke-width=\"0.75\">\n";
       for (int y = 0; y < map.height(); ++y) {
         for (int x = 0; x < map.width(); ++x) {
           const int band = static_cast<int>(map.elevation_at({x, y}) / kContourStep);
@@ -426,9 +456,24 @@ void render_base_terrain_and_threats(std::ostringstream& svg,
     }
   }
 
-  // 2. Explored search frontier overlay
+  // 2. Subtle architectural grid (hairline 0.5px, every 2 cells for airy precision)
+  if (show_grid_lines && cell_px >= 9) {
+    const int stride = (cell_px >= 14) ? 2 : 4;
+    svg << "      <g stroke=\"#1f1f24\" stroke-width=\"0.6\">\n";
+    for (int x = stride; x < map.width(); x += stride) {
+      svg << "        <line x1=\"" << (x * cell_px) << "\" y1=\"0\" x2=\"" << (x * cell_px)
+          << "\" y2=\"" << map_h << "\"/>\n";
+    }
+    for (int y = stride; y < map.height(); y += stride) {
+      svg << "        <line x1=\"0\" y1=\"" << (y * cell_px) << "\" x2=\"" << map_w << "\" y2=\""
+          << (y * cell_px) << "\"/>\n";
+    }
+    svg << "      </g>\n";
+  }
+
+  // 3. Explored search frontier (Blueprint Blue subtle footprint)
   if (show_explored && !explored.empty()) {
-    svg << "      <g fill=\"#38bdf8\" fill-opacity=\"0.20\">\n";
+    svg << "      <g fill=\"" << kIntentPrimary << "\" fill-opacity=\"0.16\">\n";
     for (const GridPos& p : explored) {
       svg << "        <rect x=\"" << (p.x * cell_px) << "\" y=\"" << (p.y * cell_px)
           << "\" width=\"" << cell_px << "\" height=\"" << cell_px << "\"/>\n";
@@ -436,170 +481,164 @@ void render_base_terrain_and_threats(std::ostringstream& svg,
     svg << "      </g>\n";
   }
 
-  // 3. Threat heatmap, terrain-masked radar shadow zones, safety buffers, and NFZs
-  for (int y = 0; y < map.height(); ++y) {
-    for (int x = 0; x < map.width(); ++x) {
-      const GridPos pos{x, y};
-      const Cell& cell = map.at(pos);
-      const int px = x * cell_px;
-      const int py = y * cell_px;
-
-      if (cell.type == CellType::NoFlyZone) {
-        svg << "      <rect x=\"" << px << "\" y=\"" << py << "\" width=\"" << cell_px
-            << "\" height=\"" << cell_px
-            << "\" fill=\"url(#nfzHatch)\" stroke=\"#fb7185\" stroke-width=\"0.55\" "
-               "stroke-opacity=\"0.55\"/>\n";
-      } else if (cell.type == CellType::SafetyBuffer) {
-        svg << "      <rect x=\"" << px << "\" y=\"" << py << "\" width=\"" << cell_px
-            << "\" height=\"" << cell_px
-            << "\" fill=\"#f59e0b\" fill-opacity=\"0.16\" stroke=\"#f59e0b\" "
-               "stroke-opacity=\"0.28\" stroke-width=\"0.45\"/>\n";
-      } else if (cell.threat_intensity > 1e-6) {
-        svg << "      <rect x=\"" << px << "\" y=\"" << py << "\" width=\"" << cell_px
-            << "\" height=\"" << cell_px << "\" fill=\""
-            << threat_rgba(cell.threat_intensity / max_threat) << "\"/>\n";
-      } else {
-        // Highlight genuine radar-shadowed dead zones (inside a masked radar's range but occluded)
-        bool in_radar_shadow = false;
-        for (const ThreatSource& t : map.threats()) {
-          if (t.terrain_masked && t.evaluate_at(pos) > 0.05) {
-            in_radar_shadow = true;
-            break;
-          }
-        }
-        if (in_radar_shadow) {
-          svg << "      <rect x=\"" << px << "\" y=\"" << py << "\" width=\"" << cell_px
-              << "\" height=\"" << cell_px << "\" fill=\"url(#shadowHatch)\"/>\n";
-        }
-      }
-    }
-  }
-
-  // 4. Subtle tactical grid lines
-  if (show_grid_lines && cell_px >= 9) {
-    svg << "      <g stroke=\"#1e293b\" stroke-opacity=\"0.55\" stroke-width=\"0.55\">\n";
-    for (int x = 1; x < map.width(); ++x) {
-      svg << "        <line x1=\"" << (x * cell_px) << "\" y1=\"0\" x2=\"" << (x * cell_px)
-          << "\" y2=\"" << map_h << "\"/>\n";
-    }
-    for (int y = 1; y < map.height(); ++y) {
-      svg << "        <line x1=\"0\" y1=\"" << (y * cell_px) << "\" x2=\"" << map_w << "\" y2=\""
-          << (y * cell_px) << "\"/>\n";
-    }
-    svg << "      </g>\n";
-  }
-
-  // 5. Concentric radar range rings, sweep sector accents, and tactical APP-6-style emitter pills
+  // 4. Smooth 360-ray Vector Radar Visibility Polygons (ZERO pixelated red squares!)
   if (show_threat_rings) {
-    const double km_per_cell = profile.cell_size_m / 1000.0;
     for (std::size_t idx = 0; idx < map.threats().size(); ++idx) {
       const ThreatSource& t = map.threats()[idx];
       const double cx = (static_cast<double>(t.center.x) + 0.5) * static_cast<double>(cell_px);
       const double cy = (static_cast<double>(t.center.y) + 0.5) * static_cast<double>(cell_px);
       const double r_px = t.radius * static_cast<double>(cell_px);
+      const bool is_ew = (t.id.rfind("EW", 0) == 0 || t.id.rfind("JAM", 0) == 0);
 
-      // Subtle sweep wedge sector
-      const double ang1 = (-0.55 + 0.85 * static_cast<double>(idx % 5));
-      const double ang2 = ang1 + 0.52;
-      const double x1 = cx + r_px * std::cos(ang1);
-      const double y1 = cy + r_px * std::sin(ang1);
-      const double x2 = cx + r_px * std::cos(ang2);
-      const double y2 = cy + r_px * std::sin(ang2);
-      svg << "      <path d=\"M " << std::fixed << std::setprecision(1) << cx << ',' << cy << " L "
-          << x1 << ',' << y1 << " A " << r_px << ',' << r_px << " 0 0,1 " << x2 << ',' << y2
-          << " Z\" fill=\"url(#radarSweepGrad)\"/>\n";
+      // Unique radial gradient centered exactly on emitter (cx, cy) with radius r_px
+      const std::string grad_id =
+          "radGrad_" + std::string(clip_suffix) + "_" + std::to_string(idx);
+      const char* base_col = is_ew ? "#f59e0b" : "#ef4444";
+      svg << "      <radialGradient id=\"" << grad_id << "\" gradientUnits=\"userSpaceOnUse\" "
+          << "cx=\"" << std::fixed << std::setprecision(1) << cx << "\" cy=\"" << cy << "\" r=\""
+          << r_px << "\">\n"
+          << "        <stop offset=\"0%\" stop-color=\"" << base_col << "\" stop-opacity=\""
+          << (is_ew ? "0.26" : "0.34") << "\"/>\n"
+          << "        <stop offset=\"55%\" stop-color=\"" << base_col << "\" stop-opacity=\""
+          << (is_ew ? "0.10" : "0.14") << "\"/>\n"
+          << "        <stop offset=\"100%\" stop-color=\"" << base_col
+          << "\" stop-opacity=\"0.01\"/>\n"
+          << "      </radialGradient>\n";
 
-      // Inner 55% lethal zone ring & outer 100% detection perimeter ring
-      svg << "      <circle cx=\"" << cx << "\" cy=\"" << cy << "\" r=\"" << (r_px * 0.55)
-          << "\" fill=\"none\" stroke=\"#fb7185\" stroke-width=\"0.8\" stroke-dasharray=\"3 3\" "
-             "stroke-opacity=\"0.55\"/>\n";
+      // Nominal circular range outline (shows where shadow voids are carved out behind ridges!)
       svg << "      <circle cx=\"" << cx << "\" cy=\"" << cy << "\" r=\"" << r_px
-          << "\" fill=\"none\" stroke=\"#f87171\" stroke-width=\"1.25\" stroke-dasharray=\"6 4\" "
-             "stroke-opacity=\"0.82\"/>\n";
+          << "\" fill=\"none\" stroke=\"" << base_col
+          << "\" stroke-width=\"0.9\" stroke-dasharray=\"4 4\" stroke-opacity=\"0.55\"/>\n";
+      svg << "      <circle cx=\"" << cx << "\" cy=\"" << cy << "\" r=\"" << (r_px * 0.52)
+          << "\" fill=\"none\" stroke=\"" << base_col
+          << "\" stroke-width=\"0.6\" stroke-dasharray=\"2 3\" stroke-opacity=\"0.38\"/>\n";
 
-      // Hostile radar diamond symbol
-      svg << "      <polygon points=\"" << cx << ',' << (cy - 5.5) << ' ' << (cx + 5.5) << ',' << cy
-          << ' ' << cx << ',' << (cy + 5.5) << ' ' << (cx - 5.5) << ',' << cy
-          << "\" fill=\"#dc2626\" stroke=\"#fee2e2\" stroke-width=\"1.1\"/>\n";
-      svg << "      <circle cx=\"" << cx << "\" cy=\"" << cy << "\" r=\"1.6\" fill=\"#fef2f2\"/>\n";
+      // Exact LOS-clipped vector illumination polygon
+      const std::string poly = build_radar_visibility_polygon(map, t, cell_px);
+      svg << "      <polygon points=\"" << poly << "\" fill=\"url(#" << grad_id
+          << ")\" stroke=\"" << base_col << "\" stroke-opacity=\"0.42\" stroke-width=\"0.9\"/>\n";
+    }
+  }
 
-      // Label pill
+  // 5. No-Fly Zones (mountain peaks / restricted airspace) & subtle dotted safety buffer
+  for (int y = 0; y < map.height(); ++y) {
+    for (int x = 0; x < map.width(); ++x) {
+      const Cell& cell = map.at({x, y});
+      const int px = x * cell_px;
+      const int py = y * cell_px;
+      if (cell.type == CellType::NoFlyZone) {
+        svg << "      <rect x=\"" << px << "\" y=\"" << py << "\" width=\"" << cell_px
+            << "\" height=\"" << cell_px
+            << "\" fill=\"url(#nfzHatch)\" stroke=\"#ef4444\" stroke-opacity=\"0.38\" "
+               "stroke-width=\"0.55\"/>\n";
+      } else if (cell.type == CellType::SafetyBuffer) {
+        svg << "      <rect x=\"" << px << "\" y=\"" << py << "\" width=\"" << cell_px
+            << "\" height=\"" << cell_px << "\" fill=\"url(#bufferDots)\"/>\n";
+      }
+    }
+  }
+
+  // 6. Clean Blueprint/Lattice emitter diamond markers & minimal monochrome callout tags
+  if (show_threat_rings) {
+    const double km_per_cell = profile.cell_size_m / 1000.0;
+    for (const ThreatSource& t : map.threats()) {
+      const double cx = (static_cast<double>(t.center.x) + 0.5) * static_cast<double>(cell_px);
+      const double cy = (static_cast<double>(t.center.y) + 0.5) * static_cast<double>(cell_px);
+      const bool is_ew = (t.id.rfind("EW", 0) == 0 || t.id.rfind("JAM", 0) == 0);
+      const char* col = is_ew ? kIntentAlert : kIntentHostile;
+
+      svg << "      <polygon points=\"" << std::fixed << std::setprecision(1) << cx << ','
+          << (cy - 4.8) << ' ' << (cx + 4.8) << ',' << cy << ' ' << cx << ',' << (cy + 4.8) << ' '
+          << (cx - 4.8) << ',' << cy << "\" fill=\"" << kCanvasBg << "\" stroke=\"" << col
+          << "\" stroke-width=\"1.4\"/>\n";
+      svg << "      <circle cx=\"" << cx << "\" cy=\"" << cy << "\" r=\"1.5\" fill=\"" << col
+          << "\"/>\n";
+
       std::ostringstream tag;
-      tag << t.id << " · " << std::fixed << std::setprecision(1) << (t.radius * km_per_cell)
-          << "km";
+      tag << t.id << "  " << std::fixed << std::setprecision(1) << (t.radius * km_per_cell) << "km";
       if (t.terrain_masked) {
-        tag << " [LOS]";
+        tag << " LOS";
       }
       const std::string tag_str = tag.str();
-      const int pill_w = static_cast<int>(tag_str.size()) * 6 + 10;
+      const int pill_w = static_cast<int>(std::ceil(static_cast<double>(tag_str.size()) * 5.8)) + 12;
       const double tx = std::clamp(cx + 8.0, 4.0, static_cast<double>(map_w - pill_w - 4));
-      const double ty = std::clamp(cy - 18.0, 4.0, static_cast<double>(map_h - 18));
+      const double ty = std::clamp(cy - 17.0, 4.0, static_cast<double>(map_h - 18));
 
       svg << "      <rect x=\"" << tx << "\" y=\"" << ty << "\" width=\"" << pill_w
-          << "\" height=\"14\" rx=\"3\" fill=\"#090f1d\" fill-opacity=\"0.86\" stroke=\"#ef4444\" "
-             "stroke-opacity=\"0.55\" stroke-width=\"0.8\"/>\n";
-      svg << "      <text x=\"" << (tx + 5.0) << "\" y=\"" << (ty + 10.2)
-          << "\" fill=\"#fecaca\" font-family=\"monospace\" font-size=\"9.2\" font-weight=\"bold\">"
-          << xml_escape(tag_str) << "</text>\n";
+          << "\" height=\"14\" rx=\"2\" fill=\"" << kCanvasBg << "\" fill-opacity=\"0.90\" "
+          << "stroke=\"" << kBorderSubtle << "\" stroke-width=\"0.9\"/>\n";
+      svg << "      <text x=\"" << (tx + 5.5) << "\" y=\"" << (ty + 10.0) << "\" fill=\""
+          << kTextSecondary << "\" font-family=\"" << kFontMono
+          << "\" font-size=\"8.8\" font-weight=\"500\">" << xml_escape(tag_str) << "</text>\n";
     }
   }
 
   svg << "    </g>\n";
-  // Crisp outer tactical border
   svg << "    <rect x=\"0\" y=\"0\" width=\"" << map_w << "\" height=\"" << map_h
-      << "\" fill=\"none\" stroke=\"#334155\" stroke-width=\"1.5\" rx=\"4\"/>\n";
+      << "\" fill=\"none\" stroke=\"" << kBorderSubtle << "\" stroke-width=\"1.1\" rx=\"2\"/>\n";
 }
 
 void render_waypoint_markers(std::ostringstream& svg,
                              const std::vector<GridPos>& waypoints,
                              int cell_px) {
-  const double marker_r = std::max(6.0, static_cast<double>(cell_px) * 0.44);
+  const double r = std::max(6.0, static_cast<double>(cell_px) * 0.42);
   for (std::size_t i = 0; i < waypoints.size(); ++i) {
     const double cx = (static_cast<double>(waypoints[i].x) + 0.5) * static_cast<double>(cell_px);
     const double cy = (static_cast<double>(waypoints[i].y) + 0.5) * static_cast<double>(cell_px);
-    const char* fill = "#facc15";
-    const char* ring = "#fef08a";
+    const char* stroke_col = kTextPrimary;
     std::string label = "W" + std::to_string(i);
     if (i == 0) {
-      fill = "#22c55e";
-      ring = "#86efac";
+      stroke_col = kIntentSafe;
       label = "S";
     } else if (i + 1 == waypoints.size()) {
-      fill = "#e879f9";
-      ring = "#f5d0fe";
+      stroke_col = kIntentPrimary;
       label = "G";
     }
     svg << "    <circle cx=\"" << std::fixed << std::setprecision(1) << cx << "\" cy=\"" << cy
-        << "\" r=\"" << (marker_r + 3.0) << "\" fill=\"none\" stroke=\"" << ring
-        << "\" stroke-width=\"1\" stroke-opacity=\"0.55\"/>\n";
-    svg << "    <circle cx=\"" << cx << "\" cy=\"" << cy << "\" r=\"" << marker_r << "\" fill=\""
-        << fill << "\" stroke=\"#020617\" stroke-width=\"1.6\"/>\n";
-    svg << "    <text x=\"" << cx << "\" y=\"" << (cy + 3.4)
-        << "\" text-anchor=\"middle\" fill=\"#020617\" font-family=\"monospace\" "
-           "font-size=\"9.5\" font-weight=\"bold\">"
-        << label << "</text>\n";
+        << "\" r=\"" << r << "\" fill=\"" << kCanvasBg << "\" stroke=\"" << stroke_col
+        << "\" stroke-width=\"1.8\"/>\n";
+    svg << "    <text x=\"" << cx << "\" y=\"" << (cy + 3.2)
+        << "\" text-anchor=\"middle\" fill=\"" << kTextPrimary << "\" font-family=\"" << kFontMono
+        << "\" font-size=\"9\" font-weight=\"600\">" << label << "</text>\n";
   }
 }
 
-void render_kpi_pill(std::ostringstream& svg,
-                     int x,
-                     int y,
-                     int width,
-                     std::string_view label,
-                     std::string_view value,
-                     const char* accent_color) {
-  svg << "  <g>\n"
-      << "    <rect x=\"" << x << "\" y=\"" << y << "\" width=\"" << width
-      << "\" height=\"34\" rx=\"5\" fill=\"#0b1528\" stroke=\"#1e293b\" stroke-width=\"1\"/>\n"
-      << "    <rect x=\"" << x << "\" y=\"" << y << "\" width=\"3\" height=\"34\" rx=\"1.5\" fill=\""
-      << accent_color << "\"/>\n"
-      << "    <text x=\"" << (x + 10) << "\" y=\"" << (y + 12)
-      << "\" fill=\"#64748b\" font-family=\"monospace\" font-size=\"8.5\" font-weight=\"bold\">"
-      << xml_escape(label) << "</text>\n"
-      << "    <text x=\"" << (x + 10) << "\" y=\"" << (y + 27) << "\" fill=\"" << accent_color
-      << "\" font-family=\"monospace\" font-size=\"12.5\" font-weight=\"bold\">"
-      << xml_escape(value) << "</text>\n"
-      << "  </g>\n";
+struct MetricItem {
+  std::string label;
+  std::string value;
+  const char* color;
+};
+
+/// Single hairline-divided Linear/Geist telemetry ribbon (NO rainbow left-stripe boxes).
+void render_telemetry_ribbon(std::ostringstream& svg,
+                             int x,
+                             int y,
+                             int width,
+                             const std::vector<MetricItem>& items) {
+  if (items.empty()) {
+    return;
+  }
+  const int height = 42;
+  svg << "  <rect x=\"" << x << "\" y=\"" << y << "\" width=\"" << width << "\" height=\"" << height
+      << "\" rx=\"3\" fill=\"" << kSurface << "\" stroke=\"" << kBorderSubtle
+      << "\" stroke-width=\"1\"/>\n";
+
+  const double col_w = static_cast<double>(width) / static_cast<double>(items.size());
+  for (std::size_t i = 0; i < items.size(); ++i) {
+    const double cx = static_cast<double>(x) + static_cast<double>(i) * col_w;
+    if (i > 0) {
+      svg << "  <line x1=\"" << std::fixed << std::setprecision(1) << cx << "\" y1=\"" << (y + 8)
+          << "\" x2=\"" << cx << "\" y2=\"" << (y + height - 8) << "\" stroke=\"" << kBorderSubtle
+          << "\" stroke-width=\"1\"/>\n";
+    }
+    svg << "  <text x=\"" << (cx + 12.0) << "\" y=\"" << (y + 15) << "\" fill=\"" << kTextMuted
+        << "\" font-family=\"" << kFontMono
+        << "\" font-size=\"8.5\" font-weight=\"500\" letter-spacing=\"0.6\">"
+        << xml_escape(items[i].label) << "</text>\n";
+    svg << "  <text x=\"" << (cx + 12.0) << "\" y=\"" << (y + 32) << "\" fill=\"" << items[i].color
+        << "\" font-family=\"" << kFontMono << "\" font-size=\"13\" font-weight=\"600\">"
+        << xml_escape(items[i].value) << "</text>\n";
+  }
 }
 
 bool write_string_file(const std::string& path, const std::string& data) {
@@ -622,16 +661,16 @@ std::string SvgExporter::to_svg(const GridMap& map,
                                 const MissionResult& mission,
                                 const SvgExportOptions& options) {
   const int cell_px = std::max(8, options.cell_px);
-  const int left_pad = 44;
-  const int right_pad = 22;
-  const int header_h = 98;
-  const int footer_h = 46;
+  const int left_pad = 46;
+  const int right_pad = 24;
+  const int top_bar_h = 108;
+  const int footer_h = 38;
   const int map_w = map.width() * cell_px;
   const int map_h = map.height() * cell_px;
-  const int total_w = std::max(760, left_pad + map_w + right_pad);
-  const int total_h = header_h + map_h + footer_h + 14;
+  const int total_w = std::max(820, left_pad + map_w + right_pad);
+  const int total_h = top_bar_h + map_h + footer_h + 14;
   const int map_origin_x = left_pad + (total_w - left_pad - right_pad - map_w) / 2;
-  const int map_origin_y = header_h;
+  const int map_origin_y = top_bar_h;
 
   std::vector<GridPos> all_explored;
   if (options.show_explored) {
@@ -649,59 +688,56 @@ std::string SvgExporter::to_svg(const GridMap& map,
   svg << "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" << total_w << "\" height=\""
       << total_h << "\" viewBox=\"0 0 " << total_w << ' ' << total_h << "\">\n";
   write_svg_defs(svg);
-  svg << "  <rect width=\"100%\" height=\"100%\" fill=\"url(#bgGrad)\"/>\n";
+  svg << "  <rect width=\"100%\" height=\"100%\" fill=\"" << kCanvasBg << "\"/>\n";
 
-  // Top GCS header bar
-  svg << "  <rect x=\"14\" y=\"10\" width=\"" << (total_w - 28)
-      << "\" height=\"64\" rx=\"7\" fill=\"url(#hudCard)\" stroke=\"#1e293b\" stroke-width=\"1.2\"/>\n";
-  svg << "  <text x=\"26\" y=\"30\" fill=\"#38bdf8\" font-family=\"monospace\" font-size=\"9.5\" "
-         "font-weight=\"bold\" letter-spacing=\"1.2\">TACTICAL GCS · MISSION PLANNER</text>\n";
-  svg << "  <text x=\"26\" y=\"50\" fill=\"#f8fafc\" font-family=\"system-ui, -apple-system, "
-         "sans-serif\" font-size=\"16\" font-weight=\"700\">"
+  // Clean Linear/Blueprint top header (title left, metadata right, 1px divider below)
+  svg << "  <text x=\"24\" y=\"29\" fill=\"" << kTextPrimary << "\" font-family=\"" << kFontSans
+      << "\" font-size=\"15.5\" font-weight=\"600\" letter-spacing=\"-0.2\">"
       << xml_escape(options.title) << "</text>\n";
-  svg << "  <text x=\"26\" y=\"65\" fill=\"#94a3b8\" font-family=\"monospace\" font-size=\"10.5\">"
-      << xml_escape(mission.algorithm_name) << " · Grid " << map.width() << 'x' << map.height()
+  svg << "  <text x=\"" << (total_w - 24) << "\" y=\"29\" text-anchor=\"end\" fill=\"" << kTextMuted
+      << "\" font-family=\"" << kFontMono << "\" font-size=\"10.5\">"
+      << xml_escape(mission.algorithm_name) << "  /  " << map.width() << "×" << map.height()
       << " (" << std::fixed << std::setprecision(1)
-      << (static_cast<double>(map.width()) * options.flight_profile.cell_size_m / 1000.0) << "x"
+      << (static_cast<double>(map.width()) * options.flight_profile.cell_size_m / 1000.0) << "×"
       << (static_cast<double>(map.height()) * options.flight_profile.cell_size_m / 1000.0)
       << " km)</text>\n";
 
-  // Right-side KPI telemetry pills
+  // Unified hairline telemetry ribbon
   if (mission.found()) {
-    std::ostringstream dist_val, surv_val, nodes_val, cpu_val;
-    dist_val << std::fixed << std::setprecision(2) << tele.smoothed_distance_km << " km";
-    surv_val << std::fixed << std::setprecision(1) << tele.survival_probability_pct << '%';
-    nodes_val << mission.total_metrics.nodes_expanded;
-    cpu_val << std::fixed << std::setprecision(2)
-            << (static_cast<double>(mission.total_metrics.runtime_us) / 1000.0) << " ms";
+    std::ostringstream dist_s, surv_s, exp_s, cpu_s, risk_s;
+    dist_s << std::fixed << std::setprecision(2) << tele.smoothed_distance_km << " km";
+    surv_s << std::fixed << std::setprecision(1) << tele.survival_probability_pct << '%';
+    exp_s << mission.total_metrics.nodes_expanded;
+    cpu_s << std::fixed << std::setprecision(2)
+          << (static_cast<double>(mission.total_metrics.runtime_us) / 1000.0) << " ms";
+    risk_s << std::fixed << std::setprecision(2) << mission.cumulative_risk;
 
-    const int pill_y = 25;
-    const int rx = total_w - 24;
-    render_kpi_pill(svg, rx - 82, pill_y, 82, "CPU", cpu_val.str(), "#a78bfa");
-    render_kpi_pill(svg, rx - 172, pill_y, 84, "EXPANDED", nodes_val.str(), "#38bdf8");
-    render_kpi_pill(svg, rx - 274, pill_y, 96, "SURVIVABILITY", surv_val.str(),
-                    survivability_color(tele.survival_probability_pct));
-    render_kpi_pill(svg, rx - 356, pill_y, 76, "ETE", tele.format_ete(), "#fbbf24");
-    render_kpi_pill(svg, rx - 452, pill_y, 90, "DISTANCE", dist_val.str(), "#e2e8f0");
+    render_telemetry_ribbon(svg, 24, 42, total_w - 48,
+                            {
+                                {"DISTANCE", dist_s.str(), kTextPrimary},
+                                {"FLIGHT TIME", tele.format_ete(), kTextPrimary},
+                                {"P(SURVIVE)", surv_s.str(),
+                                 survivability_color(tele.survival_probability_pct)},
+                                {"CUMULATIVE RISK", risk_s.str(), kTextSecondary},
+                                {"NODES EXPANDED", exp_s.str(), kTextPrimary},
+                                {"SOLVE TIME", cpu_s.str(), kTextPrimary},
+                            });
   }
 
-  // Main map panel
+  // Main map canvas
   svg << "  <g transform=\"translate(" << map_origin_x << ',' << map_origin_y << ")\">\n";
   render_base_terrain_and_threats(svg, map, all_explored, cell_px, options.show_explored,
                                   options.show_grid_lines, options.show_threat_rings,
-                                  options.show_contours, options.flight_profile);
+                                  options.show_contours, options.flight_profile, "single");
 
-  // Discrete A* grid route
+  // Discrete A* grid trace (subtle hairline)
   if (mission.stitched_path.size() >= 2) {
-    svg << "    <polyline fill=\"none\" stroke=\"#38bdf8\" stroke-opacity=\""
-        << (mission.smoothed_path.size() >= 2 ? "0.45" : "0.95") << "\" stroke-width=\""
-        << std::max(1.8, static_cast<double>(cell_px) *
-                             (mission.smoothed_path.size() >= 2 ? 0.14 : 0.22))
+    svg << "    <polyline fill=\"none\" stroke=\"" << kIntentPrimary << "\" stroke-opacity=\""
+        << (mission.smoothed_path.size() >= 2 ? "0.45" : "0.92") << "\" stroke-width=\""
+        << (mission.smoothed_path.size() >= 2 ? "1.3" : "2.1")
         << "\" stroke-linecap=\"round\" stroke-linejoin=\"round\"";
-    if (mission.smoothed_path.size() < 2) {
-      svg << " filter=\"url(#routeGlow)\"";
-    } else {
-      svg << " stroke-dasharray=\"3 3\"";
+    if (mission.smoothed_path.size() >= 2) {
+      svg << " stroke-dasharray=\"2 3\"";
     }
     svg << " points=\"";
     for (std::size_t i = 0; i < mission.stitched_path.size(); ++i) {
@@ -717,27 +753,27 @@ std::string SvgExporter::to_svg(const GridMap& map,
     svg << "\"/>\n";
   }
 
-  // Curved fixed-wing smoothed flight trajectory + UAV aircraft icon
+  // Crisp vector smoothed trajectory (sharp white/ice spline, zero neon blur)
   if (mission.smoothed_path.size() >= 2) {
     const std::string d_path = build_filleted_flight_path(mission.smoothed_path, cell_px);
-    svg << "    <path d=\"" << d_path << "\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\""
-        << std::max(2.6, static_cast<double>(cell_px) * 0.22)
-        << "\" stroke-linecap=\"round\" stroke-linejoin=\"round\" filter=\"url(#routeGlow)\"/>\n";
     svg << "    <path d=\"" << d_path
-        << "\" fill=\"none\" stroke=\"#e0f2fe\" stroke-width=\"1.0\" stroke-opacity=\"0.85\"/>\n";
+        << "\" fill=\"none\" stroke=\"#09090b\" stroke-width=\"4.2\" stroke-linecap=\"round\" "
+           "stroke-linejoin=\"round\" stroke-opacity=\"0.65\"/>\n";
+    svg << "    <path d=\"" << d_path << "\" fill=\"none\" stroke=\"" << kIntentRoute
+        << "\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n";
 
-    // Subtle smoothed turn nodes
     for (std::size_t i = 1; i + 1 < mission.smoothed_path.size(); ++i) {
       const double px =
           (static_cast<double>(mission.smoothed_path[i].x) + 0.5) * static_cast<double>(cell_px);
       const double py =
           (static_cast<double>(mission.smoothed_path[i].y) + 0.5) * static_cast<double>(cell_px);
       svg << "    <circle cx=\"" << std::fixed << std::setprecision(1) << px << "\" cy=\"" << py
-          << "\" r=\"2.4\" fill=\"#fbbf24\" stroke=\"#020617\" stroke-width=\"0.9\"/>\n";
+          << "\" r=\"2.4\" fill=\"" << kCanvasBg << "\" stroke=\"" << kTextPrimary
+          << "\" stroke-width=\"1.2\"/>\n";
     }
-    render_trajectory_accents(svg, mission.smoothed_path, cell_px, "#38bdf8", true);
+    render_trajectory_accents(svg, mission.smoothed_path, cell_px, kIntentRoute, true);
   } else if (mission.stitched_path.size() >= 2) {
-    render_trajectory_accents(svg, mission.stitched_path, cell_px, "#38bdf8", true);
+    render_trajectory_accents(svg, mission.stitched_path, cell_px, kIntentRoute, true);
   }
 
   render_waypoint_markers(svg, mission.requested_waypoints, cell_px);
@@ -746,25 +782,25 @@ std::string SvgExporter::to_svg(const GridMap& map,
   render_km_rulers_and_compass(svg, map, map_origin_x, map_origin_y, cell_px,
                                options.flight_profile);
 
-  // Footer tactical legend bar
-  const int ly = map_origin_y + map_h + 28;
-  svg << "  <g font-family=\"monospace\" font-size=\"10.5\" fill=\"#cbd5e1\">\n"
-      << "    <rect x=\"24\" y=\"" << (ly - 10)
-      << "\" width=\"12\" height=\"12\" fill=\"url(#nfzHatch)\" stroke=\"#fb7185\"/>\n"
-      << "    <text x=\"41\" y=\"" << ly << "\">NFZ / Peak</text>\n"
-      << "    <rect x=\"122\" y=\"" << (ly - 10)
-      << "\" width=\"12\" height=\"12\" fill=\"#ef4444\" fill-opacity=\"0.68\"/>\n"
-      << "    <text x=\"139\" y=\"" << ly << "\">Radar Field</text>\n"
-      << "    <rect x=\"226\" y=\"" << (ly - 10)
-      << "\" width=\"12\" height=\"12\" fill=\"url(#shadowHatch)\" stroke=\"#38bdf8\" "
-         "stroke-opacity=\"0.4\"/>\n"
-      << "    <text x=\"243\" y=\"" << ly << "\">Radar Shadow (LOS)</text>\n"
-      << "    <line x1=\"378\" y1=\"" << (ly - 4) << "\" x2=\"402\" y2=\"" << (ly - 4)
-      << "\" stroke=\"#38bdf8\" stroke-width=\"3\"/>\n"
-      << "    <text x=\"408\" y=\"" << ly << "\">UAV Trajectory</text>\n"
-      << "    <rect x=\"518\" y=\"" << (ly - 10)
-      << "\" width=\"12\" height=\"12\" fill=\"#2e4245\" stroke=\"#94a3b8\" stroke-opacity=\"0.4\"/>\n"
-      << "    <text x=\"535\" y=\"" << ly << "\">Terrain Relief</text>\n"
+  // Clean hairline footer legend
+  const int ly = map_origin_y + map_h + 24;
+  svg << "  <g font-family=\"" << kFontMono << "\" font-size=\"10\" fill=\"" << kTextMuted
+      << "\">\n"
+      << "    <rect x=\"24\" y=\"" << (ly - 9)
+      << "\" width=\"10\" height=\"10\" rx=\"1\" fill=\"url(#nfzHatch)\" stroke=\"#ef4444\" "
+         "stroke-opacity=\"0.6\"/>\n"
+      << "    <text x=\"40\" y=\"" << ly << "\">No-Fly Ridge</text>\n"
+      << "    <circle cx=\"134\" cy=\"" << (ly - 4)
+      << "\" r=\"5\" fill=\"#ef4444\" fill-opacity=\"0.35\" stroke=\"#ef4444\" "
+         "stroke-width=\"0.9\"/>\n"
+      << "    <text x=\"145\" y=\"" << ly << "\">LOS Radar Coverage</text>\n"
+      << "    <line x1=\"278\" y1=\"" << (ly - 4) << "\" x2=\"298\" y2=\"" << (ly - 4)
+      << "\" stroke=\"" << kIntentRoute << "\" stroke-width=\"2.2\"/>\n"
+      << "    <text x=\"304\" y=\"" << ly << "\">Smoothed Flight Path</text>\n"
+      << "    <line x1=\"446\" y1=\"" << (ly - 4) << "\" x2=\"466\" y2=\"" << (ly - 4)
+      << "\" stroke=\"" << kIntentPrimary
+      << "\" stroke-width=\"1.4\" stroke-dasharray=\"2 3\"/>\n"
+      << "    <text x=\"472\" y=\"" << ly << "\">Optimal A* Grid</text>\n"
       << "  </g>\n";
 
   svg << "</svg>\n";
@@ -787,11 +823,11 @@ std::string SvgExporter::to_comparison_svg(const GridMap& map,
                                            int cell_px,
                                            const FlightProfile& profile) {
   cell_px = std::max(8, cell_px);
-  const int left_pad = 42;
-  const int right_pad = 22;
+  const int left_pad = 44;
+  const int right_pad = 24;
   const int gap = 46;
   const int header_h = 110;
-  const int footer_h = 52;
+  const int footer_h = 38;
   const int panel_w = map.width() * cell_px;
   const int panel_h = map.height() * cell_px;
   const int total_w = left_pad + 2 * panel_w + gap + right_pad;
@@ -809,68 +845,69 @@ std::string SvgExporter::to_comparison_svg(const GridMap& map,
   svg << "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" << total_w << "\" height=\""
       << total_h << "\" viewBox=\"0 0 " << total_w << ' ' << total_h << "\">\n";
   write_svg_defs(svg);
-  svg << "  <rect width=\"100%\" height=\"100%\" fill=\"url(#bgGrad)\"/>\n";
+  svg << "  <rect width=\"100%\" height=\"100%\" fill=\"" << kCanvasBg << "\"/>\n";
 
-  // Header card
-  svg << "  <rect x=\"14\" y=\"10\" width=\"" << (total_w - 28)
-      << "\" height=\"54\" rx=\"7\" fill=\"url(#hudCard)\" stroke=\"#1e293b\" stroke-width=\"1.2\"/>\n";
-  svg << "  <text x=\"26\" y=\"31\" fill=\"#f8fafc\" font-family=\"system-ui, -apple-system, "
-         "sans-serif\" font-size=\"16\" font-weight=\"700\">"
-      << xml_escape(title) << "</text>\n";
-
+  // Clean architectural header
+  svg << "  <text x=\"24\" y=\"30\" fill=\"" << kTextPrimary << "\" font-family=\"" << kFontSans
+      << "\" font-size=\"15.5\" font-weight=\"600\" letter-spacing=\"-0.2\">" << xml_escape(title)
+      << "</text>\n";
   std::ostringstream sub;
-  sub << std::fixed << std::setprecision(1) << "Exact Optimal Cost Match (C* = "
-      << std::setprecision(2) << right.total_cost << ") · " << right.algorithm_name
-      << " prunes " << std::setprecision(1) << reduction << "% of search space ("
-      << right.metrics.nodes_expanded << " vs " << left.metrics.nodes_expanded
-      << " expanded nodes)";
-  svg << "  <text x=\"26\" y=\"51\" fill=\"#94a3b8\" font-family=\"monospace\" font-size=\"11.5\">"
-      << xml_escape(sub.str()) << "</text>\n";
+  sub << std::fixed << std::setprecision(2) << "Exact Optimal Cost Match  C* = " << right.total_cost
+      << "  ·  " << right.algorithm_name << " prunes " << std::setprecision(1) << reduction
+      << "% of search space (" << right.metrics.nodes_expanded << " vs "
+      << left.metrics.nodes_expanded << " nodes)";
+  svg << "  <text x=\"24\" y=\"49\" fill=\"" << kTextSecondary << "\" font-family=\"" << kFontMono
+      << "\" font-size=\"10.5\">" << xml_escape(sub.str()) << "</text>\n";
+  svg << "  <line x1=\"24\" y1=\"60\" x2=\"" << (total_w - 24) << "\" y2=\"60\" stroke=\""
+      << kBorderSubtle << "\" stroke-width=\"1\"/>\n";
 
   const int left_x = left_pad;
   const int right_x = left_pad + panel_w + gap;
 
-  auto draw_panel = [&](const PlanResult& res, int ox, const char* accent) {
+  auto draw_panel = [&](const PlanResult& res, int ox, const char* route_col,
+                        std::string_view suffix) {
     std::ostringstream cap;
-    cap << std::fixed << std::setprecision(2) << res.algorithm_name << "  |  Cost: "
-        << res.total_cost << "  |  Expanded: " << res.metrics.nodes_expanded << "  |  "
+    cap << std::fixed << std::setprecision(2) << res.algorithm_name << "   |   C* = "
+        << res.total_cost << "   |   Expanded: " << res.metrics.nodes_expanded << "   |   "
         << (static_cast<double>(res.metrics.runtime_us) / 1000.0) << " ms";
-    svg << "  <text x=\"" << ox << "\" y=\"83\" fill=\"" << accent
-        << "\" font-family=\"monospace\" font-size=\"11.5\" font-weight=\"bold\">"
-        << xml_escape(cap.str()) << "</text>\n";
+    svg << "  <text x=\"" << ox << "\" y=\"84\" fill=\"" << kTextPrimary << "\" font-family=\""
+        << kFontMono << "\" font-size=\"11\" font-weight=\"600\">" << xml_escape(cap.str())
+        << "</text>\n";
 
     svg << "  <g transform=\"translate(" << ox << ',' << header_h << ")\">\n";
     render_base_terrain_and_threats(svg, map, res.explored_nodes, cell_px, true, true, true, true,
-                                    profile);
+                                    profile, suffix);
     if (res.path.size() >= 2) {
-      svg << "    <polyline fill=\"none\" stroke=\"" << accent << "\" stroke-width=\""
-          << std::max(2.2, static_cast<double>(cell_px) * 0.22)
-          << "\" stroke-linecap=\"round\" stroke-linejoin=\"round\" filter=\"url(#routeGlow)\" "
-             "points=\"";
+      svg << "    <polyline fill=\"none\" stroke=\"#09090b\" stroke-width=\"4.0\" "
+             "stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-opacity=\"0.65\" points=\"";
+      std::ostringstream pts;
       for (std::size_t i = 0; i < res.path.size(); ++i) {
         const double px = (static_cast<double>(res.path[i].x) + 0.5) * static_cast<double>(cell_px);
         const double py = (static_cast<double>(res.path[i].y) + 0.5) * static_cast<double>(cell_px);
         if (i > 0) {
-          svg << ' ';
+          pts << ' ';
         }
-        svg << std::fixed << std::setprecision(1) << px << ',' << py;
+        pts << std::fixed << std::setprecision(1) << px << ',' << py;
       }
-      svg << "\"/>\n";
-      render_trajectory_accents(svg, res.path, cell_px, accent, true);
+      svg << pts.str() << "\"/>\n";
+      svg << "    <polyline fill=\"none\" stroke=\"" << route_col
+          << "\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" points=\""
+          << pts.str() << "\"/>\n";
+      render_trajectory_accents(svg, res.path, cell_px, route_col, true);
     }
     render_waypoint_markers(svg, waypoints, cell_px);
     svg << "  </g>\n";
     render_km_rulers_and_compass(svg, map, ox, header_h, cell_px, profile);
   };
 
-  draw_panel(left, left_x, "#fbbf24");
-  draw_panel(right, right_x, "#38bdf8");
+  draw_panel(left, left_x, kIntentAlert, "cmpL");
+  draw_panel(right, right_x, kIntentRoute, "cmpR");
 
-  const int fy = header_h + panel_h + 30;
-  svg << "  <text x=\"" << left_pad << "\" y=\"" << fy
-      << "\" fill=\"#cbd5e1\" font-family=\"monospace\" font-size=\"11\">"
-      << "Blue translucent cells = explored search frontier · Topographic relief + [LOS] radar "
-         "shadows active · Identical optimal route guaranteed by Octile admissibility.</text>\n";
+  const int fy = header_h + panel_h + 24;
+  svg << "  <text x=\"" << left_pad << "\" y=\"" << fy << "\" fill=\"" << kTextMuted
+      << "\" font-family=\"" << kFontMono
+      << "\" font-size=\"10\">Blue footprint = expanded nodes · Smooth LOS radar domes active · "
+         "Admissible Octile heuristic guarantees exact Dijkstra optimality.</text>\n";
   svg << "</svg>\n";
   return svg.str();
 }
@@ -896,13 +933,13 @@ std::string SvgExporter::to_pareto_svg(const GridMap& map,
                                        int cell_px,
                                        const FlightProfile& flight_profile) {
   cell_px = std::max(10, cell_px);
-  const int left_pad = 44;
-  const int right_pad = 22;
-  const int header_h = 84;
-  const int card_h = 34 + static_cast<int>(profiles.size()) * 26 + 14;
+  const int left_pad = 46;
+  const int right_pad = 24;
+  const int header_h = 74;
+  const int card_h = 34 + static_cast<int>(profiles.size()) * 28 + 12;
   const int map_w = map.width() * cell_px;
   const int map_h = map.height() * cell_px;
-  const int total_w = std::max(820, left_pad + map_w + right_pad);
+  const int total_w = std::max(840, left_pad + map_w + right_pad);
   const int total_h = header_h + map_h + card_h + 26;
   const int map_origin_x = left_pad + (total_w - left_pad - right_pad - map_w) / 2;
   const int map_origin_y = header_h;
@@ -912,22 +949,21 @@ std::string SvgExporter::to_pareto_svg(const GridMap& map,
   svg << "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" << total_w << "\" height=\""
       << total_h << "\" viewBox=\"0 0 " << total_w << ' ' << total_h << "\">\n";
   write_svg_defs(svg);
-  svg << "  <rect width=\"100%\" height=\"100%\" fill=\"url(#bgGrad)\"/>\n";
+  svg << "  <rect width=\"100%\" height=\"100%\" fill=\"" << kCanvasBg << "\"/>\n";
 
-  // Header
-  svg << "  <rect x=\"14\" y=\"10\" width=\"" << (total_w - 28)
-      << "\" height=\"54\" rx=\"7\" fill=\"url(#hudCard)\" stroke=\"#1e293b\" stroke-width=\"1.2\"/>\n";
-  svg << "  <text x=\"26\" y=\"30\" fill=\"#34d399\" font-family=\"monospace\" font-size=\"9.5\" "
-         "font-weight=\"bold\" letter-spacing=\"1.2\">MULTI-PROFILE RISK / SURVIVABILITY OVERLAY</text>\n";
-  svg << "  <text x=\"26\" y=\"50\" fill=\"#f8fafc\" font-family=\"system-ui, -apple-system, "
-         "sans-serif\" font-size=\"16\" font-weight=\"700\">"
-      << xml_escape(title) << "</text>\n";
+  // Clean header
+  svg << "  <text x=\"24\" y=\"28\" fill=\"" << kTextPrimary << "\" font-family=\"" << kFontSans
+      << "\" font-size=\"15.5\" font-weight=\"600\" letter-spacing=\"-0.2\">" << xml_escape(title)
+      << "</text>\n";
+  svg << "  <text x=\"24\" y=\"46\" fill=\"" << kTextMuted << "\" font-family=\"" << kFontMono
+      << "\" font-size=\"10.2\">Multi-profile risk weight sweep  /  Distance vs Survivability "
+         "trade-off</text>\n";
 
   // Map
   svg << "  <g transform=\"translate(" << map_origin_x << ',' << map_origin_y << ")\">\n";
-  render_base_terrain_and_threats(svg, map, {}, cell_px, false, true, true, true, flight_profile);
+  render_base_terrain_and_threats(svg, map, {}, cell_px, false, true, true, true, flight_profile,
+                                  "pareto");
 
-  // Draw each profile trajectory
   for (std::size_t idx = 0; idx < profiles.size(); ++idx) {
     const auto& item = profiles[idx];
     const auto& pts = item.smoothed_path.size() >= 2 ? item.smoothed_path : item.result.path;
@@ -935,14 +971,14 @@ std::string SvgExporter::to_pareto_svg(const GridMap& map,
       continue;
     }
     const std::string d_path = build_filleted_flight_path(pts, cell_px);
+    svg << "    <path d=\"" << d_path
+        << "\" fill=\"none\" stroke=\"#09090b\" stroke-width=\"4.0\" stroke-opacity=\"0.6\" "
+           "stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n";
     svg << "    <path d=\"" << d_path << "\" fill=\"none\" stroke=\"" << item.color
-        << "\" stroke-width=\"" << (idx + 1 == profiles.size() ? "3.2" : "2.5")
+        << "\" stroke-width=\"" << (idx + 1 == profiles.size() ? "2.4" : "2.0")
         << "\" stroke-linecap=\"round\" stroke-linejoin=\"round\"";
     if (item.dashed) {
-      svg << " stroke-dasharray=\"7 4\"";
-    }
-    if (idx + 1 == profiles.size()) {
-      svg << " filter=\"url(#routeGlow)\"";
+      svg << " stroke-dasharray=\"6 4\"";
     }
     svg << "/>\n";
     render_trajectory_accents(svg, pts, cell_px, item.color, idx + 1 == profiles.size());
@@ -950,28 +986,34 @@ std::string SvgExporter::to_pareto_svg(const GridMap& map,
 
   render_waypoint_markers(svg, {start, goal}, cell_px);
   svg << "  </g>\n";
-
   render_km_rulers_and_compass(svg, map, map_origin_x, map_origin_y, cell_px, flight_profile);
 
-  // Bottom Pareto telemetry comparison card
-  const int card_y = map_origin_y + map_h + 16;
-  svg << "  <rect x=\"18\" y=\"" << card_y << "\" width=\"" << (total_w - 36) << "\" height=\""
-      << card_h << "\" rx=\"7\" fill=\"url(#hudCard)\" stroke=\"#1e293b\" stroke-width=\"1.2\"/>\n";
-  svg << "  <g font-family=\"monospace\" font-size=\"10.5\" fill=\"#94a3b8\" font-weight=\"bold\">\n"
-      << "    <text x=\"34\" y=\"" << (card_y + 22) << "\">MISSION PROFILE</text>\n"
-      << "    <text x=\"255\" y=\"" << (card_y + 22) << "\">LAMBDA</text>\n"
-      << "    <text x=\"340\" y=\"" << (card_y + 22) << "\">DISTANCE</text>\n"
-      << "    <text x=\"440\" y=\"" << (card_y + 22) << "\">ETE</text>\n"
-      << "    <text x=\"515\" y=\"" << (card_y + 22) << "\">CUM. RISK</text>\n"
-      << "    <text x=\"620\" y=\"" << (card_y + 22) << "\">EXPOSED</text>\n"
-      << "    <text x=\"710\" y=\"" << (card_y + 22) << "\">P(SURVIVE)</text>\n"
+  // Clean Geist/Blueprint tabular telemetry table below map
+  const int card_y = map_origin_y + map_h + 14;
+  svg << "  <rect x=\"24\" y=\"" << card_y << "\" width=\"" << (total_w - 48) << "\" height=\""
+      << card_h << "\" rx=\"3\" fill=\"" << kSurface << "\" stroke=\"" << kBorderSubtle
+      << "\" stroke-width=\"1\"/>\n";
+  svg << "  <g font-family=\"" << kFontMono << "\" font-size=\"9.2\" fill=\"" << kTextMuted
+      << "\" font-weight=\"600\" letter-spacing=\"0.5\">\n"
+      << "    <text x=\"40\" y=\"" << (card_y + 21) << "\">PROFILE</text>\n"
+      << "    <text x=\"260\" y=\"" << (card_y + 21) << "\">LAMBDA</text>\n"
+      << "    <text x=\"345\" y=\"" << (card_y + 21) << "\">DISTANCE</text>\n"
+      << "    <text x=\"448\" y=\"" << (card_y + 21) << "\">ETE</text>\n"
+      << "    <text x=\"528\" y=\"" << (card_y + 21) << "\">CUM. RISK</text>\n"
+      << "    <text x=\"632\" y=\"" << (card_y + 21) << "\">EXPOSED</text>\n"
+      << "    <text x=\"728\" y=\"" << (card_y + 21) << "\">P(SURVIVE)</text>\n"
       << "  </g>\n";
-  svg << "  <line x1=\"28\" y1=\"" << (card_y + 29) << "\" x2=\"" << (total_w - 28) << "\" y2=\""
-      << (card_y + 29) << "\" stroke=\"#1e293b\" stroke-width=\"1\"/>\n";
+  svg << "  <line x1=\"24\" y1=\"" << (card_y + 29) << "\" x2=\"" << (total_w - 24) << "\" y2=\""
+      << (card_y + 29) << "\" stroke=\"" << kBorderSubtle << "\" stroke-width=\"1\"/>\n";
 
   for (std::size_t i = 0; i < profiles.size(); ++i) {
     const auto& item = profiles[i];
-    const int ry = card_y + 49 + static_cast<int>(i) * 26;
+    const int ry = card_y + 50 + static_cast<int>(i) * 28;
+    if (i > 0) {
+      svg << "  <line x1=\"36\" y1=\"" << (ry - 18) << "\" x2=\"" << (total_w - 36) << "\" y2=\""
+          << (ry - 18) << "\" stroke=\"" << kBorderSubtle
+          << "\" stroke-opacity=\"0.55\" stroke-width=\"1\"/>\n";
+    }
     const double smooth_len =
         item.smoothed_path.size() >= 2
             ? [&]() {
@@ -989,27 +1031,29 @@ std::string SvgExporter::to_pareto_svg(const GridMap& map,
         map, item.result.path, item.result.geometric_distance, smooth_len,
         item.result.cumulative_risk, flight_profile);
 
-    svg << "  <line x1=\"34\" y1=\"" << (ry - 4) << "\" x2=\"56\" y2=\"" << (ry - 4)
-        << "\" stroke=\"" << item.color << "\" stroke-width=\"3\"";
+    svg << "  <line x1=\"40\" y1=\"" << (ry - 4) << "\" x2=\"60\" y2=\"" << (ry - 4)
+        << "\" stroke=\"" << item.color << "\" stroke-width=\"2.4\"";
     if (item.dashed) {
-      svg << " stroke-dasharray=\"5 3\"";
+      svg << " stroke-dasharray=\"4 3\"";
     }
     svg << "/>\n";
 
-    svg << "  <g font-family=\"monospace\" font-size=\"11\" fill=\"#e2e8f0\">\n"
-        << "    <text x=\"64\" y=\"" << ry << "\" fill=\"" << item.color
-        << "\" font-weight=\"bold\">" << xml_escape(item.label) << "</text>\n"
-        << "    <text x=\"255\" y=\"" << ry << "\">" << std::fixed << std::setprecision(1)
-        << item.risk_weight << "</text>\n"
-        << "    <text x=\"340\" y=\"" << ry << "\">" << std::setprecision(2)
+    svg << "  <g font-family=\"" << kFontMono << "\" font-size=\"11\" fill=\"" << kTextPrimary
+        << "\">\n"
+        << "    <text x=\"68\" y=\"" << ry << "\" font-weight=\"500\">" << xml_escape(item.label)
+        << "</text>\n"
+        << "    <text x=\"260\" y=\"" << ry << "\" fill=\"" << kTextSecondary << "\">" << std::fixed
+        << std::setprecision(1) << item.risk_weight << "</text>\n"
+        << "    <text x=\"345\" y=\"" << ry << "\">" << std::setprecision(2)
         << tele.smoothed_distance_km << " km</text>\n"
-        << "    <text x=\"440\" y=\"" << ry << "\">" << tele.format_ete() << "</text>\n"
-        << "    <text x=\"515\" y=\"" << ry << "\">" << std::setprecision(2)
-        << item.result.cumulative_risk << "</text>\n"
-        << "    <text x=\"620\" y=\"" << ry << "\">" << std::setprecision(1)
-        << tele.exposed_path_pct << "%</text>\n"
-        << "    <text x=\"710\" y=\"" << ry << "\" fill=\""
-        << survivability_color(tele.survival_probability_pct) << "\" font-weight=\"bold\">"
+        << "    <text x=\"448\" y=\"" << ry << "\" fill=\"" << kTextSecondary << "\">"
+        << tele.format_ete() << "</text>\n"
+        << "    <text x=\"528\" y=\"" << ry << "\" fill=\"" << kTextSecondary << "\">"
+        << std::setprecision(2) << item.result.cumulative_risk << "</text>\n"
+        << "    <text x=\"632\" y=\"" << ry << "\" fill=\"" << kTextSecondary << "\">"
+        << std::setprecision(1) << tele.exposed_path_pct << "%</text>\n"
+        << "    <text x=\"728\" y=\"" << ry << "\" fill=\""
+        << survivability_color(tele.survival_probability_pct) << "\" font-weight=\"600\">"
         << std::setprecision(1) << tele.survival_probability_pct << "%</text>\n"
         << "  </g>\n";
   }
@@ -1036,72 +1080,70 @@ std::string SvgExporter::to_simulation_svg(const SimulationResult& sim,
                                            const FlightProfile& flight_profile) {
   cell_px = std::max(10, cell_px);
   const GridMap& map = sim.final_map;
-  const int left_pad = 44;
-  const int right_pad = 22;
-  const int header_h = 98;
-  const int footer_h = 54;
+  const int left_pad = 46;
+  const int right_pad = 24;
+  const int top_bar_h = 108;
+  const int footer_h = 40;
   const int map_w = map.width() * cell_px;
   const int map_h = map.height() * cell_px;
-  const int total_w = std::max(840, left_pad + map_w + right_pad);
-  const int total_h = header_h + map_h + footer_h + 14;
+  const int total_w = std::max(860, left_pad + map_w + right_pad);
+  const int total_h = top_bar_h + map_h + footer_h + 14;
   const int map_origin_x = left_pad + (total_w - left_pad - right_pad - map_w) / 2;
-  const int map_origin_y = header_h;
+  const int map_origin_y = top_bar_h;
 
   std::ostringstream svg;
   svg << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
   svg << "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" << total_w << "\" height=\""
       << total_h << "\" viewBox=\"0 0 " << total_w << ' ' << total_h << "\">\n";
   write_svg_defs(svg);
-  svg << "  <rect width=\"100%\" height=\"100%\" fill=\"url(#bgGrad)\"/>\n";
+  svg << "  <rect width=\"100%\" height=\"100%\" fill=\"" << kCanvasBg << "\"/>\n";
 
-  // Top GCS header bar
-  svg << "  <rect x=\"14\" y=\"10\" width=\"" << (total_w - 28)
-      << "\" height=\"64\" rx=\"7\" fill=\"url(#hudCard)\" stroke=\"#1e293b\" stroke-width=\"1.2\"/>\n";
-  svg << "  <text x=\"26\" y=\"30\" fill=\"#fbbf24\" font-family=\"monospace\" font-size=\"9.5\" "
-         "font-weight=\"bold\" letter-spacing=\"1.2\">CLOSED-LOOP DYNAMIC POP-UP REPLANNING "
-         "SIMULATION</text>\n";
-  svg << "  <text x=\"26\" y=\"50\" fill=\"#f8fafc\" font-family=\"system-ui, -apple-system, "
-         "sans-serif\" font-size=\"16\" font-weight=\"700\">"
-      << xml_escape(title) << "</text>\n";
-
+  // Clean header
+  svg << "  <text x=\"24\" y=\"29\" fill=\"" << kTextPrimary << "\" font-family=\"" << kFontSans
+      << "\" font-size=\"15.5\" font-weight=\"600\" letter-spacing=\"-0.2\">" << xml_escape(title)
+      << "</text>\n";
   std::ostringstream sub;
   sub << std::fixed << std::setprecision(1) << sim.algorithm_name
-      << " · Replans: " << sim.replan_events.size()
-      << " · Blind P(survive): " << sim.baseline_survive_without_replan_pct
-      << "% → Replanned: " << sim.telemetry.survival_probability_pct << '%';
-  svg << "  <text x=\"26\" y=\"65\" fill=\"#94a3b8\" font-family=\"monospace\" font-size=\"10.5\">"
+      << "  ·  Blind P(survive) " << sim.baseline_survive_without_replan_pct
+      << "% → Replanned " << sim.telemetry.survival_probability_pct << '%';
+  svg << "  <text x=\"" << (total_w - 24) << "\" y=\"29\" text-anchor=\"end\" fill=\""
+      << kTextSecondary << "\" font-family=\"" << kFontMono << "\" font-size=\"10.5\">"
       << xml_escape(sub.str()) << "</text>\n";
 
-  // Right KPI pills
   if (sim.succeeded()) {
-    std::ostringstream dist_val, fuel_val, surv_val, cpu_val;
-    dist_val << std::fixed << std::setprecision(2) << sim.telemetry.smoothed_distance_km << " km";
-    fuel_val << std::fixed << std::setprecision(0) << sim.telemetry.fuel_remaining_pct << '%';
-    surv_val << std::fixed << std::setprecision(1) << sim.telemetry.survival_probability_pct << '%';
+    std::ostringstream dist_s, fuel_s, surv_s, replan_s, blind_s;
+    dist_s << std::fixed << std::setprecision(2) << sim.telemetry.smoothed_distance_km << " km";
+    fuel_s << std::fixed << std::setprecision(1) << sim.telemetry.fuel_remaining_pct << '%';
+    surv_s << std::fixed << std::setprecision(1) << sim.telemetry.survival_probability_pct << '%';
+    blind_s << std::fixed << std::setprecision(1) << sim.baseline_survive_without_replan_pct << '%';
     const double replan_ms =
         sim.replan_events.empty()
             ? (static_cast<double>(sim.total_compute_us) / 1000.0)
             : (static_cast<double>(sim.replan_events.front().replan_runtime_us) / 1000.0);
-    cpu_val << std::fixed << std::setprecision(2) << replan_ms << " ms";
+    replan_s << std::fixed << std::setprecision(2) << replan_ms << " ms";
 
-    const int pill_y = 25;
-    const int rx = total_w - 24;
-    render_kpi_pill(svg, rx - 88, pill_y, 88, "REPLAN", cpu_val.str(), "#a78bfa");
-    render_kpi_pill(svg, rx - 168, pill_y, 74, "FUEL REM", fuel_val.str(), "#38bdf8");
-    render_kpi_pill(svg, rx - 270, pill_y, 96, "SURVIVABILITY", surv_val.str(),
-                    survivability_color(sim.telemetry.survival_probability_pct));
-    render_kpi_pill(svg, rx - 352, pill_y, 76, "ETE", sim.telemetry.format_ete(), "#fbbf24");
-    render_kpi_pill(svg, rx - 448, pill_y, 90, "DISTANCE", dist_val.str(), "#e2e8f0");
+    render_telemetry_ribbon(svg, 24, 42, total_w - 48,
+                            {
+                                {"DISTANCE", dist_s.str(), kTextPrimary},
+                                {"FLIGHT TIME", sim.telemetry.format_ete(), kTextPrimary},
+                                {"FUEL REMAINING", fuel_s.str(), kTextPrimary},
+                                {"BLIND P(SURV)", blind_s.str(), kIntentHostile},
+                                {"REPLANNED P(SURV)", surv_s.str(),
+                                 survivability_color(sim.telemetry.survival_probability_pct)},
+                                {"REPLAN LATENCY", replan_s.str(), kTextPrimary},
+                            });
   }
 
   // Map canvas
   svg << "  <g transform=\"translate(" << map_origin_x << ',' << map_origin_y << ")\">\n";
-  render_base_terrain_and_threats(svg, map, {}, cell_px, false, true, true, true, flight_profile);
+  render_base_terrain_and_threats(svg, map, {}, cell_px, false, true, true, true, flight_profile,
+                                  "sim");
 
-  // 1. Pre-flight initial plan (dashed purple/coral showing where UAV WOULD have flown!)
+  // 1. Pre-flight route (muted neutral dashed vector)
   if (sim.initial_path.size() >= 2) {
-    svg << "    <polyline fill=\"none\" stroke=\"#c084fc\" stroke-opacity=\"0.72\" "
-           "stroke-width=\"2.2\" stroke-dasharray=\"6 4\" stroke-linecap=\"round\" points=\"";
+    svg << "    <polyline fill=\"none\" stroke=\"" << kIntentPreflight
+        << "\" stroke-opacity=\"0.85\" stroke-width=\"1.8\" stroke-dasharray=\"5 4\" "
+           "stroke-linecap=\"round\" points=\"";
     for (std::size_t i = 0; i < sim.initial_path.size(); ++i) {
       const double px =
           (static_cast<double>(sim.initial_path[i].x) + 0.5) * static_cast<double>(cell_px);
@@ -1115,70 +1157,67 @@ std::string SvgExporter::to_simulation_svg(const SimulationResult& sim,
     svg << "\"/>\n";
   }
 
-  // 2. Executed adaptive evasive flight path (glowing emerald-cyan)
+  // 2. Executed causal evasive trajectory (crisp white + emerald accent, zero glow)
   const auto& exec_pts =
       sim.smoothed_flown_path.size() >= 2 ? sim.smoothed_flown_path : sim.flown_path;
   if (exec_pts.size() >= 2) {
     const std::string d_path = build_filleted_flight_path(exec_pts, cell_px);
-    svg << "    <path d=\"" << d_path << "\" fill=\"none\" stroke=\"#34d399\" stroke-width=\""
-        << std::max(2.8, static_cast<double>(cell_px) * 0.22)
-        << "\" stroke-linecap=\"round\" stroke-linejoin=\"round\" filter=\"url(#routeGlow)\"/>\n";
     svg << "    <path d=\"" << d_path
-        << "\" fill=\"none\" stroke=\"#ecfdf5\" stroke-width=\"1.0\" stroke-opacity=\"0.85\"/>\n";
-    render_trajectory_accents(svg, exec_pts, cell_px, "#34d399", true);
+        << "\" fill=\"none\" stroke=\"#09090b\" stroke-width=\"4.2\" stroke-opacity=\"0.65\" "
+           "stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n";
+    svg << "    <path d=\"" << d_path << "\" fill=\"none\" stroke=\"" << kIntentSafe
+        << "\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n";
+    render_trajectory_accents(svg, exec_pts, cell_px, kIntentSafe, true);
   }
 
-  // 3. Pop-up threat detection / replan alert markers
+  // 3. Pop-up threat detection alert marker
   for (const auto& evt : sim.replan_events) {
     const double rx = (static_cast<double>(evt.uav_position.x) + 0.5) * static_cast<double>(cell_px);
     const double ry = (static_cast<double>(evt.uav_position.y) + 0.5) * static_cast<double>(cell_px);
     svg << "    <circle cx=\"" << std::fixed << std::setprecision(1) << rx << "\" cy=\"" << ry
-        << "\" r=\"11\" fill=\"none\" stroke=\"#fbbf24\" stroke-width=\"1.6\" "
-           "stroke-dasharray=\"3 2\"/>\n";
-    svg << "    <polygon points=\"" << rx << ',' << (ry - 7.5) << ' ' << (rx + 7.0) << ','
-        << (ry + 5.5) << ' ' << (rx - 7.0) << ',' << (ry + 5.5)
-        << "\" fill=\"#f59e0b\" stroke=\"#020617\" stroke-width=\"1.2\"/>\n";
-    svg << "    <text x=\"" << rx << "\" y=\"" << (ry + 3.5)
-        << "\" text-anchor=\"middle\" fill=\"#020617\" font-family=\"monospace\" "
-           "font-size=\"8.5\" font-weight=\"bold\">!</text>\n";
+        << "\" r=\"10\" fill=\"none\" stroke=\"" << kIntentAlert
+        << "\" stroke-width=\"1.2\" stroke-dasharray=\"3 2\"/>\n";
+    svg << "    <polygon points=\"" << rx << ',' << (ry - 6.5) << ' ' << (rx + 6.2) << ','
+        << (ry + 4.8) << ' ' << (rx - 6.2) << ',' << (ry + 4.8) << "\" fill=\"" << kIntentAlert
+        << "\" stroke=\"" << kCanvasBg << "\" stroke-width=\"1.2\"/>\n";
+    svg << "    <text x=\"" << rx << "\" y=\"" << (ry + 3.2)
+        << "\" text-anchor=\"middle\" fill=\"" << kCanvasBg << "\" font-family=\"" << kFontMono
+        << "\" font-size=\"8\" font-weight=\"700\">!</text>\n";
 
     std::ostringstream pill;
-    pill << "POP-UP " << evt.threat_id << " · REPLAN " << std::fixed << std::setprecision(2)
+    pill << "POP-UP " << evt.threat_id << "  ·  REPLAN " << std::fixed << std::setprecision(2)
          << (static_cast<double>(evt.replan_runtime_us) / 1000.0) << "ms";
     const std::string pill_s = pill.str();
-    const int pw = static_cast<int>(pill_s.size()) * 6 + 12;
+    const int pw = static_cast<int>(std::ceil(static_cast<double>(pill_s.size()) * 5.8)) + 14;
     const double px = std::clamp(rx - static_cast<double>(pw) * 0.5, 4.0,
                                  static_cast<double>(map_w - pw - 4));
     const double py = std::clamp(ry - 27.0, 4.0, static_cast<double>(map_h - 18));
     svg << "    <rect x=\"" << px << "\" y=\"" << py << "\" width=\"" << pw
-        << "\" height=\"15\" rx=\"3\" fill=\"#1c1917\" fill-opacity=\"0.92\" stroke=\"#f59e0b\" "
-           "stroke-width=\"1\"/>\n";
-    svg << "    <text x=\"" << (px + 6.0) << "\" y=\"" << (py + 10.8)
-        << "\" fill=\"#fde68a\" font-family=\"monospace\" font-size=\"9.2\" font-weight=\"bold\">"
+        << "\" height=\"16\" rx=\"2\" fill=\"" << kCanvasBg << "\" fill-opacity=\"0.94\" stroke=\""
+        << kIntentAlert << "\" stroke-width=\"1\"/>\n";
+    svg << "    <text x=\"" << (px + 7.0) << "\" y=\"" << (py + 11.2) << "\" fill=\"" << kTextPrimary
+        << "\" font-family=\"" << kFontMono << "\" font-size=\"9\" font-weight=\"600\">"
         << xml_escape(pill_s) << "</text>\n";
   }
 
   render_waypoint_markers(svg, sim.requested_waypoints, cell_px);
   svg << "  </g>\n";
-
   render_km_rulers_and_compass(svg, map, map_origin_x, map_origin_y, cell_px, flight_profile);
 
-  // Footer legend
-  const int ly = map_origin_y + map_h + 30;
-  svg << "  <g font-family=\"monospace\" font-size=\"10.5\" fill=\"#cbd5e1\">\n"
-      << "    <line x1=\"24\" y1=\"" << (ly - 4) << "\" x2=\"48\" y2=\"" << (ly - 4)
-      << "\" stroke=\"#c084fc\" stroke-width=\"2.4\" stroke-dasharray=\"5 3\"/>\n"
-      << "    <text x=\"54\" y=\"" << ly << "\">Pre-Flight Plan</text>\n"
-      << "    <line x1=\"180\" y1=\"" << (ly - 4) << "\" x2=\"204\" y2=\"" << (ly - 4)
-      << "\" stroke=\"#34d399\" stroke-width=\"3\"/>\n"
-      << "    <text x=\"210\" y=\"" << ly << "\">Live Replanned Route</text>\n"
-      << "    <polygon points=\"368," << (ly - 10) << " 374," << (ly + 1) << " 362," << (ly + 1)
-      << "\" fill=\"#f59e0b\"/>\n"
-      << "    <text x=\"380\" y=\"" << ly << "\">Pop-Up SAM Alert &amp; Onboard Replan</text>\n"
-      << "    <rect x=\"642\" y=\"" << (ly - 10)
-      << "\" width=\"12\" height=\"12\" fill=\"url(#shadowHatch)\" stroke=\"#38bdf8\" "
-         "stroke-opacity=\"0.4\"/>\n"
-      << "    <text x=\"659\" y=\"" << ly << "\">Radar Shadow</text>\n"
+  // Clean footer legend
+  const int ly = map_origin_y + map_h + 25;
+  svg << "  <g font-family=\"" << kFontMono << "\" font-size=\"10\" fill=\"" << kTextMuted
+      << "\">\n"
+      << "    <line x1=\"24\" y1=\"" << (ly - 4) << "\" x2=\"44\" y2=\"" << (ly - 4)
+      << "\" stroke=\"" << kIntentPreflight
+      << "\" stroke-width=\"1.8\" stroke-dasharray=\"5 4\"/>\n"
+      << "    <text x=\"50\" y=\"" << ly << "\">Pre-Flight Plan</text>\n"
+      << "    <line x1=\"168\" y1=\"" << (ly - 4) << "\" x2=\"188\" y2=\"" << (ly - 4)
+      << "\" stroke=\"" << kIntentSafe << "\" stroke-width=\"2.4\"/>\n"
+      << "    <text x=\"194\" y=\"" << ly << "\">Causal Replanned Route</text>\n"
+      << "    <polygon points=\"354," << (ly - 9) << " 359," << (ly + 1) << " 349," << (ly + 1)
+      << "\" fill=\"" << kIntentAlert << "\"/>\n"
+      << "    <text x=\"365\" y=\"" << ly << "\">Pop-Up Detection &amp; Replan Point</text>\n"
       << "  </g>\n";
 
   svg << "</svg>\n";

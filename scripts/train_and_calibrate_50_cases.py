@@ -35,11 +35,11 @@ class CaseSpec:
 
 
 REGIME_COLORS = {
-    "Alpine Radar Shadow": "#38bdf8",
-    "Dense SAM Gauntlet": "#f472b6",
-    "High-Wind Transit": "#fbbf24",
-    "Multi-Waypoint ISR": "#a78bfa",
-    "Dynamic Pop-Up Ambush": "#34d399",
+    "Alpine Radar Shadow": "#fafafa",
+    "Dense SAM Gauntlet": "#ef4444",
+    "High-Wind Transit": "#f59e0b",
+    "Multi-Waypoint ISR": "#3b82f6",
+    "Dynamic Pop-Up Ambush": "#10b981",
 }
 
 CANDIDATE_POLICIES: list[tuple[float, float]] = [
@@ -242,143 +242,144 @@ def render_dashboard_svg(
     regime_stats: list[dict],
     summary: dict,
 ) -> str:
-    w, h = 1180, 740
+    w, h = 1180, 748
+    font_sans = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+    font_mono = "'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace"
+
     parts: list[str] = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">',
-        "  <defs>",
-        '    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">',
-        '      <stop offset="0%" stop-color="#030816"/>',
-        '      <stop offset="100%" stop-color="#071124"/>',
-        "    </linearGradient>",
-        '    <linearGradient id="card" x1="0" y1="0" x2="1" y2="0">',
-        '      <stop offset="0%" stop-color="#0b1528"/>',
-        '      <stop offset="100%" stop-color="#0f1d35"/>',
-        "    </linearGradient>",
-        "  </defs>",
-        '  <rect width="100%" height="100%" fill="url(#bg)"/>',
-        # Header banner
-        f'  <rect x="16" y="12" width="{w - 32}" height="74" rx="8" fill="url(#card)" '
-        'stroke="#1e293b" stroke-width="1.2"/>',
-        '  <text x="30" y="34" fill="#34d399" font-family="monospace" font-size="10" '
-        'font-weight="bold" letter-spacing="1.2">MONTE CARLO SIMULATION &amp; POLICY CALIBRATION</text>',
-        '  <text x="30" y="56" fill="#f8fafc" font-family="system-ui, -apple-system, sans-serif" '
-        'font-size="17" font-weight="700">50-Case UAV Simulation &amp; Calibration Dashboard</text>',
-        f'  <text x="30" y="74" fill="#94a3b8" font-family="monospace" font-size="10.2">'
-        f"5 Regimes × 10 Scenarios = 50 Missions · {summary['total_evals']} C++20 Evaluations · "
-        f"A* == Dijkstra Verified</text>",
+        '  <rect width="100%" height="100%" fill="#09090b"/>',
+        # Clean Linear/Blueprint top bar
+        f'  <text x="24" y="30" fill="#fafafa" font-family="{font_sans}" font-size="16" '
+        'font-weight="600" letter-spacing="-0.2">50-Case Simulation &amp; Policy Calibration</text>',
+        f'  <text x="{w - 24}" y="30" text-anchor="end" fill="#71717a" font-family="{font_mono}" '
+        f'font-size="10.5">5 Regimes × 10 Scenarios  ·  {summary["total_evals"]} C++20 Runs  ·  '
+        "A* == Dijkstra Verified</text>",
     ]
 
-    # Top KPI pills
+    # Unified hairline telemetry ribbon (5 columns)
+    ribbon_x, ribbon_y, ribbon_w, ribbon_h = 24, 44, w - 48, 44
+    parts.append(
+        f'  <rect x="{ribbon_x}" y="{ribbon_y}" width="{ribbon_w}" height="{ribbon_h}" rx="3" '
+        'fill="#111113" stroke="#27272a" stroke-width="1"/>'
+    )
     kpis = [
-        ("CASES PASSED", f"{summary['passed']}/50", "#34d399", 104),
-        ("A* == DIJKSTRA", f"{summary['opt_verified_pct']:.0f}%", "#38bdf8", 112),
-        ("SURVIVE GAIN", f"+{summary['survive_gain']:.1f}%", "#34d399", 112),
-        ("NODE PRUNING", f"-{summary['avg_pruning']:.1f}%", "#fbbf24", 110),
-        ("AVG COMPUTE", f"{summary['avg_ms']:.2f} ms", "#a78bfa", 104),
+        ("SCENARIOS VERIFIED", f"{summary['passed']} / 50", "#fafafa"),
+        ("A* == DIJKSTRA OPTIMALITY", f"{summary['opt_verified_pct']:.1f}%", "#fafafa"),
+        ("MEAN SURVIVABILITY GAIN", f"+{summary['survive_gain']:.1f}%", "#10b981"),
+        ("MEAN NODE PRUNING", f"-{summary['avg_pruning']:.1f}%", "#fafafa"),
+        ("MEAN SOLVE LATENCY", f"{summary['avg_ms']:.2f} ms", "#fafafa"),
     ]
-    kx = w - 26
-    for label, val, accent, kw in reversed(kpis):
-        kx -= kw
+    col_w = ribbon_w / len(kpis)
+    for idx, (label, val, col) in enumerate(kpis):
+        cx = ribbon_x + idx * col_w
+        if idx > 0:
+            parts.append(
+                f'  <line x1="{cx:.1f}" y1="{ribbon_y + 9}" x2="{cx:.1f}" '
+                f'y2="{ribbon_y + ribbon_h - 9}" stroke="#27272a" stroke-width="1"/>'
+            )
         parts.append(
-            f'  <rect x="{kx}" y="27" width="{kw}" height="42" rx="6" fill="#091224" '
-            'stroke="#1e293b" stroke-width="1"/>'
-        )
-        parts.append(f'  <rect x="{kx}" y="27" width="3.5" height="42" rx="1.5" fill="{accent}"/>')
-        parts.append(
-            f'  <text x="{kx + 11}" y="42" fill="#64748b" font-family="monospace" font-size="8.5" '
-            f'font-weight="bold">{escape(label)}</text>'
+            f'  <text x="{cx + 14:.1f}" y="{ribbon_y + 16}" fill="#71717a" font-family="{font_mono}" '
+            f'font-size="8.5" font-weight="500" letter-spacing="0.5">{escape(label)}</text>'
         )
         parts.append(
-            f'  <text x="{kx + 11}" y="60" fill="{accent}" font-family="monospace" font-size="14" '
-            f'font-weight="bold">{escape(val)}</text>'
+            f'  <text x="{cx + 14:.1f}" y="{ribbon_y + 34}" fill="{col}" font-family="{font_mono}" '
+            f'font-size="14" font-weight="600">{escape(val)}</text>'
         )
-        kx -= 8
 
-    # ---------- PANEL 1 (LEFT): PER-REGIME SURVIVABILITY BEFORE VS CALIBRATED ----------
-    lx, ly, lw, lh = 16, 100, 560, 355
+    # ---------- PANEL 1 (LEFT): SURVIVABILITY GAIN BY REGIME ----------
+    lx, ly, lw, lh = 24, 102, 558, 354
     parts.append(
-        f'  <rect x="{lx}" y="{ly}" width="{lw}" height="{lh}" rx="8" fill="#091224" '
-        'stroke="#1e293b" stroke-width="1.2"/>'
+        f'  <rect x="{lx}" y="{ly}" width="{lw}" height="{lh}" rx="3" fill="#111113" '
+        'stroke="#27272a" stroke-width="1"/>'
     )
     parts.append(
-        f'  <text x="{lx + 18}" y="{ly + 26}" fill="#e2e8f0" font-family="monospace" '
-        'font-size="12" font-weight="bold">1. Survivability Gain by Regime (Uncalibrated vs Calibrated)</text>'
+        f'  <text x="{lx + 20}" y="{ly + 26}" fill="#fafafa" font-family="{font_sans}" '
+        'font-size="13" font-weight="600">Survivability Gain by Operational Regime</text>'
     )
     parts.append(
-        f'  <text x="{lx + 18}" y="{ly + 42}" fill="#64748b" font-family="monospace" '
-        'font-size="9.8">Mean P(Survive)% across 10 unique scenarios per operational regime</text>'
+        f'  <text x="{lx + 20}" y="{ly + 42}" fill="#71717a" font-family="{font_mono}" '
+        'font-size="9.8">Mean P(survive) across 10 unique scenarios per regime</text>'
+    )
+    parts.append(
+        f'  <line x1="{lx}" y1="{ly + 54}" x2="{lx + lw}" y2="{ly + 54}" stroke="#27272a" stroke-width="1"/>'
     )
 
-    gx0, gy0, gw, gh = lx + 54, ly + 62, lw - 76, lh - 122
+    gx0, gy0, gw, gh = lx + 52, ly + 74, lw - 76, lh - 134
     for pct in [0, 25, 50, 75, 100]:
         gy = gy0 + gh - (pct / 100.0) * gh
+        dash = "" if pct == 0 else ' stroke-dasharray="3 3"'
         parts.append(
             f'  <line x1="{gx0}" y1="{gy:.1f}" x2="{gx0 + gw}" y2="{gy:.1f}" '
-            'stroke="#1e293b" stroke-width="1"/>'
+            f'stroke="#27272a" stroke-width="1"{dash}/>'
         )
         parts.append(
-            f'  <text x="{gx0 - 8}" y="{gy + 3.5:.1f}" text-anchor="end" fill="#64748b" '
-            f'font-family="monospace" font-size="9.5">{pct}%</text>'
+            f'  <text x="{gx0 - 8}" y="{gy + 3.5:.1f}" text-anchor="end" fill="#71717a" '
+            f'font-family="{font_mono}" font-size="9.5">{pct}%</text>'
         )
 
     grp_w = gw / len(regime_stats)
-    bw = 26.0
+    bw = 24.0
     for idx, rs in enumerate(regime_stats):
         cx = gx0 + (idx + 0.5) * grp_w
         b_h = max(2.0, (rs["baseline_survive"] / 100.0) * gh)
         c_h = max(2.0, (rs["calibrated_survive"] / 100.0) * gh)
         parts.append(
             f'  <rect x="{cx - bw - 3:.1f}" y="{gy0 + gh - b_h:.1f}" width="{bw:.1f}" '
-            f'height="{b_h:.1f}" rx="3" fill="#f87171" fill-opacity="0.80"/>'
+            f'height="{b_h:.1f}" rx="1.5" fill="#3f3f46"/>'
         )
         parts.append(
             f'  <text x="{cx - bw / 2 - 3:.1f}" y="{gy0 + gh - b_h - 5:.1f}" text-anchor="middle" '
-            f'fill="#fca5a5" font-family="monospace" font-size="8.8" font-weight="bold">'
+            f'fill="#71717a" font-family="{font_mono}" font-size="8.6">'
             f"{rs['baseline_survive']:.0f}%</text>"
         )
         parts.append(
             f'  <rect x="{cx + 3:.1f}" y="{gy0 + gh - c_h:.1f}" width="{bw:.1f}" '
-            f'height="{c_h:.1f}" rx="3" fill="#34d399" fill-opacity="0.90"/>'
+            f'height="{c_h:.1f}" rx="1.5" fill="#10b981"/>'
         )
         parts.append(
             f'  <text x="{cx + bw / 2 + 3:.1f}" y="{gy0 + gh - c_h - 5:.1f}" text-anchor="middle" '
-            f'fill="#6ee7b7" font-family="monospace" font-size="8.8" font-weight="bold">'
+            f'fill="#e4e4e7" font-family="{font_mono}" font-size="8.6" font-weight="600">'
             f"{rs['calibrated_survive']:.1f}%</text>"
         )
         parts.append(
-            f'  <text x="{cx:.1f}" y="{gy0 + gh + 18}" text-anchor="middle" fill="#cbd5e1" '
-            f'font-family="monospace" font-size="9">{escape(rs["short"])}</text>'
+            f'  <text x="{cx:.1f}" y="{gy0 + gh + 18}" text-anchor="middle" fill="#a1a1aa" '
+            f'font-family="{font_mono}" font-size="8.8">{escape(rs["short"])}</text>'
         )
 
-    # Legend Panel 1
-    parts.append(f'  <rect x="{gx0}" y="{ly + lh - 24}" width="11" height="11" rx="2" fill="#f87171"/>')
+    parts.append(f'  <rect x="{gx0}" y="{ly + lh - 24}" width="9" height="9" rx="1" fill="#3f3f46"/>')
     parts.append(
-        f'  <text x="{gx0 + 16}" y="{ly + lh - 15}" fill="#cbd5e1" font-family="monospace" '
-        'font-size="9.5">Baseline / Blind Route (λ=0)</text>'
+        f'  <text x="{gx0 + 14}" y="{ly + lh - 16}" fill="#a1a1aa" font-family="{font_mono}" '
+        'font-size="9.2">Baseline / Blind Route (λ=0)</text>'
     )
-    parts.append(f'  <rect x="{gx0 + 215}" y="{ly + lh - 24}" width="11" height="11" rx="2" fill="#34d399"/>')
     parts.append(
-        f'  <text x="{gx0 + 231}" y="{ly + lh - 15}" fill="#cbd5e1" font-family="monospace" '
-        'font-size="9.5">Calibrated Optimal Policy (λ*, w*)</text>'
+        f'  <rect x="{gx0 + 210}" y="{ly + lh - 24}" width="9" height="9" rx="1" fill="#10b981"/>'
+    )
+    parts.append(
+        f'  <text x="{gx0 + 224}" y="{ly + lh - 16}" fill="#a1a1aa" font-family="{font_mono}" '
+        'font-size="9.2">Calibrated Policy (λ*, w*)</text>'
     )
 
     # ---------- PANEL 2 (RIGHT): ALL 50 MISSIONS SCATTER ----------
-    rx, ry, rw, rh = 592, 100, 572, 355
+    rx, ry, rw, rh = 598, 102, 558, 354
     parts.append(
-        f'  <rect x="{rx}" y="{ry}" width="{rw}" height="{rh}" rx="8" fill="#091224" '
-        'stroke="#1e293b" stroke-width="1.2"/>'
+        f'  <rect x="{rx}" y="{ry}" width="{rw}" height="{rh}" rx="3" fill="#111113" '
+        'stroke="#27272a" stroke-width="1"/>'
     )
     parts.append(
-        f'  <text x="{rx + 18}" y="{ry + 26}" fill="#e2e8f0" font-family="monospace" '
-        'font-size="12" font-weight="bold">2. All 50 Simulated Missions (Distance vs Survivability)</text>'
+        f'  <text x="{rx + 20}" y="{ry + 26}" fill="#fafafa" font-family="{font_sans}" '
+        'font-size="13" font-weight="600">All 50 Simulated Missions — Distance vs Survivability</text>'
     )
     parts.append(
-        f'  <text x="{rx + 18}" y="{ry + 42}" fill="#64748b" font-family="monospace" '
-        'font-size="9.8">Each marker = 1 simulated UAV sortie under its calibrated regime policy</text>'
+        f'  <text x="{rx + 20}" y="{ry + 42}" fill="#71717a" font-family="{font_mono}" '
+        'font-size="9.8">Each point represents 1 closed-loop or optimal mission under (λ*, w*)</text>'
+    )
+    parts.append(
+        f'  <line x1="{rx}" y1="{ry + 54}" x2="{rx + rw}" y2="{ry + 54}" stroke="#27272a" stroke-width="1"/>'
     )
 
-    sx0, sy0, sw, sh = rx + 58, ry + 62, rw - 82, rh - 122
+    sx0, sy0, sw, sh = rx + 54, ry + 74, rw - 78, rh - 138
     dists = [c["dist_km"] for c in all_cases]
     dmin = math.floor(min(dists)) - 0.5
     dmax = math.ceil(max(dists)) + 0.5
@@ -389,38 +390,34 @@ def render_dashboard_svg(
     def m_sy(s: float) -> float:
         return sy0 + sh - (max(0.0, min(100.0, s)) / 100.0) * sh
 
-    # High-survivability target zone band (85%..100%)
     y85 = m_sy(85.0)
     parts.append(
         f'  <rect x="{sx0}" y="{sy0}" width="{sw}" height="{y85 - sy0:.1f}" '
-        'fill="#34d399" fill-opacity="0.07"/>'
+        'fill="#10b981" fill-opacity="0.06"/>'
     )
     parts.append(
-        f'  <text x="{sx0 + sw - 6}" y="{sy0 + 13}" text-anchor="end" fill="#34d399" '
-        'fill-opacity="0.7" font-family="monospace" font-size="8.5">HIGH SURVIVABILITY ZONE (&gt;85%)</text>'
+        f'  <text x="{sx0 + sw - 6}" y="{sy0 + 13}" text-anchor="end" fill="#10b981" '
+        f'fill-opacity="0.75" font-family="{font_mono}" font-size="8.2">TARGET BAND (&gt;85%)</text>'
     )
 
     for pct in [0, 25, 50, 75, 100]:
         gy = m_sy(float(pct))
+        dash = "" if pct == 0 else ' stroke-dasharray="3 3"'
         parts.append(
             f'  <line x1="{sx0}" y1="{gy:.1f}" x2="{sx0 + sw}" y2="{gy:.1f}" '
-            'stroke="#1e293b" stroke-width="1"/>'
+            f'stroke="#27272a" stroke-width="1"{dash}/>'
         )
         parts.append(
-            f'  <text x="{sx0 - 8}" y="{gy + 3.5:.1f}" text-anchor="end" fill="#64748b" '
-            f'font-family="monospace" font-size="9.5">{pct}%</text>'
+            f'  <text x="{sx0 - 8}" y="{gy + 3.5:.1f}" text-anchor="end" fill="#71717a" '
+            f'font-family="{font_mono}" font-size="9.5">{pct}%</text>'
         )
 
     for k in range(5):
         dv = dmin + (dmax - dmin) * (k / 4.0)
         gx = m_sx(dv)
         parts.append(
-            f'  <line x1="{gx:.1f}" y1="{sy0}" x2="{gx:.1f}" y2="{sy0 + sh}" '
-            'stroke="#1e293b" stroke-width="0.8" stroke-dasharray="3 3"/>'
-        )
-        parts.append(
-            f'  <text x="{gx:.1f}" y="{sy0 + sh + 16}" text-anchor="middle" fill="#64748b" '
-            f'font-family="monospace" font-size="9.5">{dv:.1f}km</text>'
+            f'  <text x="{gx:.1f}" y="{sy0 + sh + 16}" text-anchor="middle" fill="#71717a" '
+            f'font-family="{font_mono}" font-size="9.2">{dv:.1f}km</text>'
         )
 
     for c in all_cases:
@@ -428,91 +425,99 @@ def render_dashboard_svg(
         py = m_sy(c["survive_pct"])
         col = REGIME_COLORS[c["regime"]]
         parts.append(
-            f'  <circle cx="{px:.1f}" cy="{py:.1f}" r="4.6" fill="{col}" fill-opacity="0.88" '
-            'stroke="#020617" stroke-width="1.1"/>'
+            f'  <circle cx="{px:.1f}" cy="{py:.1f}" r="4.0" fill="#09090b" '
+            f'stroke="{col}" stroke-width="1.8"/>'
         )
 
-    # Compact legend for Panel 2
     leg_items = list(REGIME_COLORS.items())
     for i, (reg, col) in enumerate(leg_items):
-        lx_i = sx0 + (i % 3) * 165
+        lx_i = sx0 + (i % 3) * 162
         ly_i = ry + rh - (28 if i < 3 else 12)
-        parts.append(f'  <circle cx="{lx_i + 4}" cy="{ly_i - 3}" r="4" fill="{col}"/>')
         parts.append(
-            f'  <text x="{lx_i + 13}" y="{ly_i}" fill="#cbd5e1" font-family="monospace" '
-            f'font-size="8.8">{escape(reg)}</text>'
+            f'  <circle cx="{lx_i + 4}" cy="{ly_i - 3}" r="3.4" fill="#09090b" stroke="{col}" stroke-width="1.6"/>'
+        )
+        parts.append(
+            f'  <text x="{lx_i + 12}" y="{ly_i}" fill="#a1a1aa" font-family="{font_mono}" '
+            f'font-size="8.6">{escape(reg)}</text>'
         )
 
     # ---------- PANEL 3 (BOTTOM): CALIBRATED POLICY TABLE ----------
-    tx, ty, tw, th = 16, 470, w - 32, 254
+    tx, ty, tw, th = 24, 472, w - 48, 256
     parts.append(
-        f'  <rect x="{tx}" y="{ty}" width="{tw}" height="{th}" rx="8" fill="#091224" '
-        'stroke="#1e293b" stroke-width="1.2"/>'
+        f'  <rect x="{tx}" y="{ty}" width="{tw}" height="{th}" rx="3" fill="#111113" '
+        'stroke="#27272a" stroke-width="1"/>'
     )
     parts.append(
-        f'  <text x="{tx + 18}" y="{ty + 26}" fill="#e2e8f0" font-family="monospace" '
-        'font-size="12" font-weight="bold">3. Calibrated Optimal Mission Policies Learned Across 50 Scenarios</text>'
+        f'  <text x="{tx + 20}" y="{ty + 26}" fill="#fafafa" font-family="{font_sans}" '
+        'font-size="13" font-weight="600">Calibrated Regime Policies — Learned Parameters (λ*, w*)</text>'
     )
 
     cols = [
-        (34, "OPERATIONAL REGIME"),
-        (270, "CASES"),
-        (345, "BEST λ*"),
-        (430, "BEST w*"),
-        (525, "BLIND P(SURV)"),
-        (655, "CALIBRATED P(SURV)"),
-        (815, "AVG FUEL REM"),
-        (940, "AVG CPU"),
-        (1045, "FITNESS J"),
+        (44, "OPERATIONAL REGIME"),
+        (280, "CASES"),
+        (356, "OPTIMAL λ*"),
+        (450, "OPTIMAL w*"),
+        (554, "BLIND P(SURV)"),
+        (684, "CALIBRATED P(SURV)"),
+        (856, "AVG FUEL REM"),
+        (974, "AVG CPU"),
+        (1066, "FITNESS J"),
     ]
     for cx_col, title_col in cols:
         parts.append(
-            f'  <text x="{cx_col}" y="{ty + 54}" fill="#64748b" font-family="monospace" '
-            f'font-size="9.5" font-weight="bold">{escape(title_col)}</text>'
+            f'  <text x="{cx_col}" y="{ty + 54}" fill="#71717a" font-family="{font_mono}" '
+            f'font-size="9" font-weight="600" letter-spacing="0.4">{escape(title_col)}</text>'
         )
     parts.append(
-        f'  <line x1="28" y1="{ty + 62}" x2="{w - 28}" y2="{ty + 62}" stroke="#1e293b" stroke-width="1"/>'
+        f'  <line x1="{tx}" y1="{ty + 62}" x2="{tx + tw}" y2="{ty + 62}" stroke="#27272a" stroke-width="1"/>'
     )
 
     for idx, rs in enumerate(regime_stats):
-        ry_row = ty + 88 + idx * 32
+        ry_row = ty + 88 + idx * 33
+        if idx > 0:
+            parts.append(
+                f'  <line x1="40" y1="{ry_row - 20}" x2="{w - 40}" y2="{ry_row - 20}" '
+                'stroke="#27272a" stroke-opacity="0.55" stroke-width="1"/>'
+            )
         col = REGIME_COLORS[rs["regime"]]
-        parts.append(f'  <circle cx="38" cy="{ry_row - 4}" r="4.5" fill="{col}"/>')
         parts.append(
-            f'  <text x="50" y="{ry_row}" fill="{col}" font-family="monospace" '
-            f'font-size="11" font-weight="bold">{escape(rs["regime"])}</text>'
+            f'  <circle cx="48" cy="{ry_row - 4}" r="3.6" fill="#09090b" stroke="{col}" stroke-width="1.8"/>'
         )
         parts.append(
-            f'  <text x="270" y="{ry_row}" fill="#e2e8f0" font-family="monospace" font-size="11">'
+            f'  <text x="60" y="{ry_row}" fill="#fafafa" font-family="{font_sans}" '
+            f'font-size="12" font-weight="500">{escape(rs["regime"])}</text>'
+        )
+        parts.append(
+            f'  <text x="280" y="{ry_row}" fill="#a1a1aa" font-family="{font_mono}" font-size="11">'
             f"{rs['passed']}/10</text>"
         )
         parts.append(
-            f'  <text x="345" y="{ry_row}" fill="#38bdf8" font-family="monospace" font-size="11" '
-            f'font-weight="bold">{rs["best_lambda"]:.1f}</text>'
+            f'  <text x="356" y="{ry_row}" fill="#fafafa" font-family="{font_mono}" font-size="11" '
+            f'font-weight="600">{rs["best_lambda"]:.1f}</text>'
         )
         parts.append(
-            f'  <text x="430" y="{ry_row}" fill="#a78bfa" font-family="monospace" font-size="11" '
-            f'font-weight="bold">{rs["best_weight"]:.2f}</text>'
+            f'  <text x="450" y="{ry_row}" fill="#fafafa" font-family="{font_mono}" font-size="11" '
+            f'font-weight="600">{rs["best_weight"]:.2f}</text>'
         )
         parts.append(
-            f'  <text x="525" y="{ry_row}" fill="#f87171" font-family="monospace" font-size="11">'
+            f'  <text x="554" y="{ry_row}" fill="#71717a" font-family="{font_mono}" font-size="11">'
             f"{rs['baseline_survive']:.1f}%</text>"
         )
         parts.append(
-            f'  <text x="655" y="{ry_row}" fill="#34d399" font-family="monospace" font-size="11" '
-            f'font-weight="bold">{rs["calibrated_survive"]:.1f}% (+{rs["calibrated_survive"] - rs["baseline_survive"]:.1f}%)</text>'
+            f'  <text x="684" y="{ry_row}" fill="#10b981" font-family="{font_mono}" font-size="11" '
+            f'font-weight="600">{rs["calibrated_survive"]:.1f}%  (+{rs["calibrated_survive"] - rs["baseline_survive"]:.1f}%)</text>'
         )
         parts.append(
-            f'  <text x="815" y="{ry_row}" fill="#e2e8f0" font-family="monospace" font-size="11">'
+            f'  <text x="856" y="{ry_row}" fill="#e4e4e7" font-family="{font_mono}" font-size="11">'
             f"{rs['avg_fuel_rem']:.1f}%</text>"
         )
         parts.append(
-            f'  <text x="940" y="{ry_row}" fill="#fbbf24" font-family="monospace" font-size="11">'
+            f'  <text x="974" y="{ry_row}" fill="#a1a1aa" font-family="{font_mono}" font-size="11">'
             f"{rs['avg_ms']:.2f} ms</text>"
         )
         parts.append(
-            f'  <text x="1045" y="{ry_row}" fill="#f8fafc" font-family="monospace" font-size="11" '
-            f'font-weight="bold">{rs["best_fitness"]:.3f}</text>'
+            f'  <text x="1066" y="{ry_row}" fill="#fafafa" font-family="{font_mono}" font-size="11" '
+            f'font-weight="600">{rs["best_fitness"]:.3f}</text>'
         )
 
     parts.append("</svg>")

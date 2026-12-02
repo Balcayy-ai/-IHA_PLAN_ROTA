@@ -114,9 +114,9 @@ TEST(ScenarioIoTest, GeneratesWellFormedTerminalSvgAndJsonOutputs) {
   EXPECT_NE(svg.find("<svg "), std::string::npos);
   EXPECT_NE(svg.find("</svg>"), std::string::npos);
   EXPECT_NE(svg.find("SAM-A"), std::string::npos);
-  EXPECT_NE(svg.find("TACTICAL GCS"), std::string::npos);
+  EXPECT_NE(svg.find("P(SURVIVE)"), std::string::npos);
   EXPECT_NE(cmp_svg.find("Exact Optimal Cost Match"), std::string::npos);
-  EXPECT_NE(pareto_svg.find("MULTI-PROFILE RISK"), std::string::npos);
+  EXPECT_NE(pareto_svg.find("Multi-profile risk weight sweep"), std::string::npos);
   EXPECT_NE(json.find("\"Unit \\\"Test\\\"\""), std::string::npos);
   EXPECT_NE(json.find("\"status\": \"Found\""), std::string::npos);
   EXPECT_NE(json.find("\"survival_probability_pct\":"), std::string::npos);

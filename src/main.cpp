@@ -462,7 +462,7 @@ int main(int argc, char* argv[]) {
           opts.risk_sweep.size() >= 3 ? opts.risk_sweep : std::vector<double>{0.0, 2.0, 10.0};
       const std::vector<std::string> labels{"Aggressive / Direct", "Balanced Mission",
                                             "Stealth / Low-Observable"};
-      const std::vector<std::string> colors{"#f87171", "#fbbf24", "#34d399"};
+      const std::vector<std::string> colors{"#ef4444", "#f59e0b", "#10b981"};
       const std::vector<bool> dashed{true, false, false};
 
       std::vector<ParetoOverlayItem> overlays;

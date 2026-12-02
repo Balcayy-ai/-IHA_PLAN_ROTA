@@ -106,10 +106,10 @@ TEST(SimulationTest, SimulationSvgIncludesAlertMarkerWindAndTelemetry) {
 
   const std::string svg = SvgExporter::to_simulation_svg(sim, "Pop-Up Sim", 14, cfg.flight_profile);
   EXPECT_NE(svg.find("<svg "), std::string::npos);
-  EXPECT_NE(svg.find("CLOSED-LOOP DYNAMIC POP-UP"), std::string::npos);
+  EXPECT_NE(svg.find("REPLANNED P(SURV)"), std::string::npos);
   EXPECT_NE(svg.find("POP-UP SA-15"), std::string::npos);
   EXPECT_NE(svg.find("WIND"), std::string::npos);
-  EXPECT_NE(svg.find("FUEL REM"), std::string::npos);
+  EXPECT_NE(svg.find("FUEL REMAINING"), std::string::npos);
 }
 
 }  // namespace
