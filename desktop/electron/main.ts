@@ -59,6 +59,12 @@ function registerIpcHandlers(bridge: NativeEngineBridge): void {
   );
 
   ipcMain.handle(
+    'engine:recommendPolicy',
+    async (_event, scene: Record<string, unknown>) =>
+      bridge.request('recommend_policy', { scene })
+  );
+
+  ipcMain.handle(
     'engine:exportSvg',
     async (
       _event,

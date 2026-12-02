@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Cpu,
   Crosshair,
   Download,
   Flag,
@@ -386,6 +387,26 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleApplyAutoPolicy = async (): Promise<void> => {
+    const api = window.uavEngine;
+    if (!api || !scene) return;
+    try {
+      const rec = await api.recommendPolicy(scene);
+      setConfig((prev) => ({
+        ...prev,
+        algorithm: 'astar',
+        risk_weight: rec.risk_weight,
+        heuristic_weight: rec.heuristic_weight,
+      }));
+      setExportNotice(
+        `Trained Policy [${rec.regime}] → λ=${rec.risk_weight.toFixed(1)}, w=${rec.heuristic_weight.toFixed(2)} (${rec.trained_scenarios} scenarios)`
+      );
+      setTimeout(() => setExportNotice(null), 4000);
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const activeMap = mode === 'simulate' ? simResult?.map ?? null : planResult?.map ?? null;
   const activeTelemetry = mode === 'simulate' ? simResult?.telemetry : planResult?.telemetry;
   const activeRuntimeUs = mode === 'simulate' ? simResult?.runtime_us ?? 0 : planResult?.runtime_us ?? 0;
@@ -541,9 +562,19 @@ export const App: React.FC = () => {
 
           {/* Planner Parameters */}
           <section className="space-y-3 border-b border-[#27272a] p-3.5">
-            <span className="block text-[10px] font-semibold tracking-wider text-[#71717a] uppercase font-tabular">
-              Solver Parameters
-            </span>
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-semibold tracking-wider text-[#71717a] uppercase font-tabular">
+                Solver Parameters
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleApplyAutoPolicy()}
+                title="Apply trained 150-scenario C++20 Tactical Policy Model"
+                className="btn-tactile flex items-center gap-1 text-[10.5px] text-[#3b82f6] hover:text-[#93c5fd]"
+              >
+                <Cpu className="h-3 w-3" /> Auto AI
+              </button>
+            </div>
 
             <div className="grid grid-cols-2 gap-2">
               <label className="text-[11px] text-[#a1a1aa]">

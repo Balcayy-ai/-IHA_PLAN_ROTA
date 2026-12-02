@@ -4,6 +4,7 @@
 #include <string>
 
 #include "uav_planner/app/engine_rpc.hpp"
+#include "uav_planner/core/tactical_policy_model.hpp"
 #include "uav_planner/io/mini_json.hpp"
 
 namespace uav_planner {
@@ -83,7 +84,34 @@ TEST(EngineRpcTest, PingPlanSimulateAndErrorHandlingReturnValidJson) {
                 .as_int(),
             0);
 
-  // 4. Malformed JSON returns structured error instead of crashing
+  // 4. Trained TacticalPolicyModel RPC recommendation
+  const std::string rec_req = R"({
+    "id": 4,
+    "cmd": "recommend_policy",
+    "scene": {
+      "width": 60,
+      "height": 34,
+      "waypoints": [{"x": 3, "y": 17}, {"x": 56, "y": 17}],
+      "flight_profile": {"wind_vx": -12.0, "wind_vy": 6.0, "cruise_speed_mps": 45.0, "fuel_capacity_kg": 18.0, "fuel_burn_kg_per_km": 0.22},
+      "threats": [{"id": "SAM-1", "x": 30, "y": 17, "radius": 9.0, "intensity": 6.5, "falloff": "gaussian", "masked": true}],
+      "popup_threats": [{"trigger": 0.30, "threat": {"id": "SA-15", "x": 42, "y": 17, "radius": 8.0, "intensity": 7.0, "falloff": "gaussian", "masked": true}}]
+    }
+  })";
+  const JsonValue rec_res = JsonValue::parse(EngineRpcServer::handle_request(rec_req));
+  ASSERT_TRUE(rec_res.at("ok").as_bool());
+  EXPECT_GE(rec_res.at("result").at("trained_scenarios").as_int(), 100);
+  EXPECT_GE(rec_res.at("result").at("risk_weight").as_double(), 1.5);
+  EXPECT_LE(rec_res.at("result").at("risk_weight").as_double(), 15.0);
+  EXPECT_GE(rec_res.at("result").at("heuristic_weight").as_double(), 1.0);
+  EXPECT_LE(rec_res.at("result").at("heuristic_weight").as_double(), 1.6);
+  ASSERT_EQ(rec_res.at("result").at("features").as_array().size(), 8U);
+  for (const auto& fv : rec_res.at("result").at("features").as_array()) {
+    EXPECT_GE(fv.as_double(), 0.0);
+    EXPECT_LE(fv.as_double(), 1.0);
+  }
+  EXPECT_GE(TacticalPolicyModel::kTrainingRollouts, 1000);
+
+  // 5. Malformed JSON returns structured error instead of crashing
   const JsonValue err = JsonValue::parse(EngineRpcServer::handle_request("{bad json"));
   EXPECT_FALSE(err.at("ok").as_bool());
   EXPECT_TRUE(err.contains("error"));

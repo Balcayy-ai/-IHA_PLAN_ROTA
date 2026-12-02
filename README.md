@@ -74,7 +74,8 @@ Uçuşun `%30`'unda rota üstünde aniden açılan mobil `SA-15-MOBILE` bataryas
 | **Graf Algoritmaları** | **A\*** (`Octile`, `Euclidean`, `Manhattan`), **Dijkstra** ($h(n)=0$ referans optimallik doğrulaması), **Weighted A\*** ($w$-sınırlı alt-optimal hızlı yeniden planlama) |
 | **Gerçekçi Dünya & Tehdit Modeli** | Topografik dağ sırtları (`elevation_ridge`) & tepeler (`elevation_hill`), operasyonel irtifa tavanı NFZ'si, **DDA görüş hattı radar gölgeleme (`terrain_masked`)**, süperpoze `Gaussian`/`InverseSquare`/`Linear` radar alanları, köşe kesme engeli, fiziksel telemetri (`km`, `ETE`, $P_{\text{survive}}$) |
 | **Trajectory Post-Processing** | Supercover DDA Line-of-Sight ışın izleme ile merdiven kırılmalarını gideren `PathSmoother`, Quadratic Bezier dönüş yumuşatmalı GCS yörünge çizimi ve çoklu ara nokta `MissionPlanner` |
-| **CMake, Testler & Otomasyon** | Modern target-based `CMakeLists.txt`, `CMakePresets.json` (`debug`, `release`, `sanitize`), **GoogleTest + CTest** (27 birim testi), `scripts/` prosedürel senaryo/grafik/doğrulama betikleri ve GitHub Actions CI |
+| **Eğitilmiş C++20 Politika Modeli** | 150 çok-rejimli senaryo ve **2.250 yerel C++20 simülasyonu** üzerinde 5-kat çapraz doğrulamalı Ridge Regresyon ile eğitilip `tactical_policy_model.hpp` içine gömülen (`< 0.05 ms` çıkarım) adaptif $(\lambda, w)$ karar modeli ([Model Eğitim Raporu](docs/MODEL_TRAINING_REPORT.md)) — 12 yerleşik senaryoda ortalama hayatta kalma **`%88.8`** (statik `%81.8`'e karşı) |
+| **CMake, Testler & Otomasyon** | Modern target-based `CMakeLists.txt`, `CMakePresets.json` (`debug`, `release`, `sanitize`), **GoogleTest + CTest** (32 birim testi), 12 taktik senaryo (`01`–`12`, 7'si canlı pop-up pusulu), `scripts/` eğitim/prosedürel/doğrulama betikleri ve GitHub Actions CI |
 
 ---
 

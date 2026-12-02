@@ -205,12 +205,22 @@ export interface PingResponse {
   cpp_standard: string;
 }
 
+export interface PolicyRecommendation {
+  risk_weight: number;
+  heuristic_weight: number;
+  regime: string;
+  trained_scenarios: number;
+  trained_rollouts: number;
+  features: number[];
+}
+
 export interface UavEngineBridgeApi {
   ping: () => Promise<PingResponse>;
   listScenarios: () => Promise<{ scenarios: ScenarioListItem[] }>;
   loadScenario: (scenarioPath: string) => Promise<{ scenario: SceneSpec }>;
   plan: (scene: SceneSpec, config: RunConfig) => Promise<PlanResponse>;
   simulate: (scene: SceneSpec, config: RunConfig) => Promise<SimulateResponse>;
+  recommendPolicy: (scene: SceneSpec) => Promise<PolicyRecommendation>;
   exportSvg: (
     mode: 'plan' | 'simulate',
     scene: SceneSpec,

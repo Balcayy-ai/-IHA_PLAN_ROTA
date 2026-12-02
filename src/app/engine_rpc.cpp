@@ -16,6 +16,7 @@
 #include "uav_planner/algorithms/path_smoother.hpp"
 #include "uav_planner/core/flight_telemetry.hpp"
 #include "uav_planner/core/grid_map.hpp"
+#include "uav_planner/core/tactical_policy_model.hpp"
 #include "uav_planner/io/mini_json.hpp"
 #include "uav_planner/io/scenario_loader.hpp"
 #include "uav_planner/io/svg_exporter.hpp"
@@ -715,6 +716,24 @@ std::string EngineRpcServer::handle_request(std::string_view request_line) noexc
         throw std::runtime_error("Failed to write SVG file to: " + out_path);
       }
       out << "{\"exported\":true,\"path\":\"" << json_escape_string(out_path) << "\"}";
+    } else if (cmd == "recommend_policy") {
+      const ParsedScene scene = build_scene_from_json(req.at("scene"));
+      const PolicyPrediction pred = TacticalPolicyModel::predict(
+          scene.map, scene.waypoints, scene.flight_profile, scene.popup_threats.size());
+      const auto feats = pred.features.to_array();
+      out << std::fixed << std::setprecision(4) << "{\"risk_weight\":" << pred.risk_weight
+          << ",\"heuristic_weight\":" << pred.heuristic_weight << ",\"regime\":\""
+          << json_escape_string(pred.regime_label)
+          << "\",\"trained_scenarios\":" << TacticalPolicyModel::kTrainingScenarios
+          << ",\"trained_rollouts\":" << TacticalPolicyModel::kTrainingRollouts
+          << ",\"features\":[";
+      for (std::size_t i = 0; i < feats.size(); ++i) {
+        if (i > 0) {
+          out << ',';
+        }
+        out << feats[i];
+      }
+      out << "]}";
     } else {
       throw std::runtime_error("Unknown Engine RPC command: " + cmd);
     }
